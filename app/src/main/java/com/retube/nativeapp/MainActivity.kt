@@ -1,8 +1,10 @@
 package com.retube.nativeapp
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -27,8 +29,11 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -36,14 +41,37 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private lateinit var rootLayout: FrameLayout
+    private lateinit var topBarScrim: View
+    private lateinit var bottomBarScrim: View
     private lateinit var webView: WebView
     private var loginOverlay: LinearLayout? = null
     private var loginWebView: WebView? = null
     private var bridgePort: Int = 0
 
+    private fun isLightColor(c: Int): Boolean {
+        val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
+        return lum > 0.58
+    }
+
+    private fun applySystemBars(topHex: String, bottomHex: String) {
+        val topCol = runCatching { Color.parseColor(topHex) }.getOrElse { Color.parseColor("#0A246A") }
+        val botCol = runCatching { Color.parseColor(bottomHex) }.getOrElse { topCol }
+        topBarScrim.setBackgroundColor(topCol)
+        bottomBarScrim.setBackgroundColor(botCol)
+        rootLayout.setBackgroundColor(botCol)
+        val ctrl = WindowInsetsControllerCompat(window, window.decorView)
+        ctrl.isAppearanceLightStatusBars = isLightColor(topCol)
+        ctrl.isAppearanceLightNavigationBars = isLightColor(botCol)
+    }
+
     inner class AndroidBridge {
         @JavascriptInterface
         fun openGoogleLogin() { runOnUiThread { openGoogleLoginOverlay() } }
+
+        @JavascriptInterface
+        fun setSystemBarsColor(topHex: String, bottomHex: String) {
+            runOnUiThread { applySystemBars(topHex, bottomHex) }
+        }
 
         @JavascriptInterface
         fun openExternalUrl(url: String) {
@@ -59,15 +87,8 @@ class MainActivity : ComponentActivity() {
         fun exportLogs(text: String) {
             Thread {
                 try {
-                    val nativeLogs = LocalBridgeServer.dumpLogs()
-                    val full = buildString {
-                        append("=== RETUBE NATIVE LOGS ===\n")
-                        append(nativeLogs)
-                        if (text.isNotBlank()) {
-                            append("\n\n=== WEBVIEW JS LOGS ===\n")
-                            append(text)
-                        }
-                    }
+                    val full = "=== RETUBE NATIVE LOGS ===\n" + LocalBridgeServer.dumpLogs() +
+                        if (text.isNotBlank()) "\n\n=== WEBVIEW JS LOGS ===\n$text" else ""
                     val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                     val name = "retube_native_$ts.log"
                     val bytes = full.toByteArray(Charsets.UTF_8)
@@ -79,25 +100,17 @@ class MainActivity : ComponentActivity() {
                             put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                         }
                         val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
-                        if (uri != null) {
-                            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            savedUri = uri
-                        }
+                        if (uri != null) { contentResolver.openOutputStream(uri)?.use { it.write(bytes) }; savedUri = uri }
                     } else {
-                        val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                        dl.mkdirs()
-                        val f = File(dl, name)
-                        f.writeBytes(bytes)
-                        savedUri = Uri.fromFile(f)
+                        val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+                        val f = File(dl, name); f.writeBytes(bytes); savedUri = Uri.fromFile(f)
                     }
                     runOnUiThread {
                         Toast.makeText(this@MainActivity, "Лог сохранён в Загрузки: $name", Toast.LENGTH_LONG).show()
                         if (savedUri != null) {
                             val share = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_STREAM, savedUri)
-                                putExtra(Intent.EXTRA_SUBJECT, name)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                type = "text/plain"; putExtra(Intent.EXTRA_STREAM, savedUri)
+                                putExtra(Intent.EXTRA_SUBJECT, name); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             runCatching { startActivity(Intent.createChooser(share, "Поделиться логом")) }
                         }
@@ -113,35 +126,41 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+        }
         bridgePort = LocalBridgeServer.ensureStarted(applicationContext)
         LocalBridgeServer.log("MainActivity started on port $bridgePort")
 
         rootLayout = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0A246A"))
+            setBackgroundColor(Color.parseColor("#111118"))
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
+        val mainCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        topBarScrim = View(this).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0) }
+        bottomBarScrim = View(this).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0) }
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            topBarScrim.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bars.top)
+            bottomBarScrim.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bars.bottom)
             insets
         }
 
         webView = WebView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                allowFileAccess = true
-                allowContentAccess = true
+                javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true
+                mediaPlaybackRequiresUserGesture = false; allowFileAccess = true; allowContentAccess = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                setSupportZoom(false)
-                builtInZoomControls = false
-                displayZoomControls = false
+                setSupportZoom(false); builtInZoomControls = false; displayZoomControls = false
             }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -161,31 +180,16 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    view?.evaluateJavascript(
-                        """
-                        (function(){
-                          if (!document.getElementById('rtAndroidAppCss')) {
-                            var st = document.createElement('style');
-                            st.id = 'rtAndroidAppCss';
-                            st.textContent = 'html { overflow-y: auto; } body:not(.video-mode) { overflow-y: visible; } * { -webkit-tap-highlight-color: transparent; }';
-                            document.head.appendChild(st);
-                          }
-                          window.pywebview = window.pywebview || {
-                            api: {
-                              open_google_login: function(){ AndroidBridge.openGoogleLogin(); return Promise.resolve({ok:true}); },
-                              open_external_url: function(u){ AndroidBridge.openExternalUrl(String(u||'')); return Promise.resolve({ok:true}); },
-                              export_logs: function(l){ AndroidBridge.exportLogs(Array.isArray(l)?l.join('\n'):String(l||'')); return Promise.resolve({ok:true, path:'Downloads'}); }
-                            }
-                          };
-                        })();
-                        """.trimIndent(), null
-                    )
+                    view?.evaluateJavascript(INJECT_JS, null)
                 }
             }
             loadUrl("http://127.0.0.1:$bridgePort/")
         }
 
-        rootLayout.addView(webView)
+        mainCol.addView(topBarScrim)
+        mainCol.addView(webView)
+        mainCol.addView(bottomBarScrim)
+        rootLayout.addView(mainCol)
         setContentView(rootLayout)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -204,30 +208,21 @@ class MainActivity : ComponentActivity() {
         if (loginOverlay != null) return
         var captured = false
         val overlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#1A1A22"))
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#1A1A22"))
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(24, 16, 16, 16)
-            setBackgroundColor(Color.parseColor("#111118"))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(24, 16, 16, 16); setBackgroundColor(Color.parseColor("#111118"))
         }
         topBar.addView(TextView(this).apply {
-            text = "Sign in to Google / YouTube Music"
-            setTextColor(Color.WHITE)
-            textSize = 15f
+            text = "Sign in to Google / YouTube Music"; setTextColor(Color.WHITE); textSize = 15f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        topBar.addView(Button(this).apply {
-            text = "Close"
-            setOnClickListener { closeGoogleLoginOverlay() }
-        })
+        topBar.addView(Button(this).apply { text = "Close"; setOnClickListener { closeGoogleLoginOverlay() } })
         val lWeb = WebView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
+            settings.javaScriptEnabled = true; settings.domStorageEnabled = true
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = object : WebViewClient() {
@@ -236,28 +231,85 @@ class MainActivity : ComponentActivity() {
                     if (url.contains("music.youtube.com")) {
                         val c = CookieManager.getInstance().getCookie("https://music.youtube.com") ?: ""
                         if (c.contains("SAPISID=") || c.contains("__Secure-3PAPISID=")) {
-                            captured = true
-                            LocalBridgeServer.onGoogleCookie(c)
-                            closeGoogleLoginOverlay()
-                            webView.reload()
+                            captured = true; LocalBridgeServer.onGoogleCookie(c)
+                            closeGoogleLoginOverlay(); webView.reload()
                         }
                     }
                 }
             }
             loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com")
         }
-        overlay.addView(topBar)
-        overlay.addView(lWeb)
-        rootLayout.addView(overlay)
-        loginOverlay = overlay
-        loginWebView = lWeb
+        overlay.addView(topBar); overlay.addView(lWeb); rootLayout.addView(overlay)
+        loginOverlay = overlay; loginWebView = lWeb
     }
 
     private fun closeGoogleLoginOverlay() {
-        loginWebView?.stopLoading()
-        loginWebView?.destroy()
-        loginWebView = null
-        loginOverlay?.let { rootLayout.removeView(it) }
-        loginOverlay = null
+        loginWebView?.stopLoading(); loginWebView?.destroy(); loginWebView = null
+        loginOverlay?.let { rootLayout.removeView(it) }; loginOverlay = null
+    }
+
+    companion object {
+        private val INJECT_JS = """
+            (function(){
+              if (!document.getElementById('rtAndroidAppCss')) {
+                var st = document.createElement('style');
+                st.id = 'rtAndroidAppCss';
+                st.textContent = [
+                  'html { overflow-y: auto !important; overflow-x: clip !important; touch-action: pan-y; }',
+                  'body:not(.video-mode) { overflow-y: visible !important; overflow-x: clip !important; }',
+                  '#container, .box-white, .shelf-section { overflow-x: clip !important; overflow-y: visible !important; }',
+                  '.h-scroll-row, #mobileLibBar { overflow-x: auto !important; touch-action: pan-x pan-y; }',
+                  '* { -webkit-tap-highlight-color: transparent; }',
+                  '.banner-np-bar { padding: 5px 8px; margin: 6px 0; font-size: 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }',
+                  'body .card-banner-classic .badge-pill { background: #FFE066 !important; color: #000 !important; border: 1px solid #B8860B !important; border-radius: 3px !important; box-shadow: none !important; }',
+                  'body .card-banner-classic .banner-np-bar { background: #0F1F0F !important; color: #66FF66 !important; border: 1px inset #5C7A5C !important; font-family: "Courier New", monospace !important; }',
+                  'body .card-banner-aero .badge-pill { background: linear-gradient(180deg,#E8FAFF 0%,#AEE7FF 52%,#7AD4FA 100%) !important; color: #003355 !important; border: 1px solid #2A93C9 !important; border-radius: 12px !important; box-shadow: inset 0 1px 0 #FFF !important; }',
+                  'body .card-banner-aero .banner-np-bar { background: rgba(232,250,255,0.84) !important; color: #00385E !important; border: 1px solid #48B2E8 !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.9) !important; }',
+                  'body .card-banner-metro .badge-pill { background: #0078D7 !important; color: #FFF !important; border: none !important; border-radius: 0 !important; }',
+                  'body .card-banner-metro .banner-np-bar { background: #1B1B1B !important; color: #FFF !important; border-left: 3px solid #00A4EF !important; border-radius: 0 !important; }',
+                  'body .card-banner-fmetro .badge-pill { background: linear-gradient(180deg,#2C4A1A 0%,#15260C 100%) !important; color: #B8FF2E !important; border: 1px solid #8CE600 !important; border-radius: 10px !important; }',
+                  'body .card-banner-fmetro .banner-np-bar { background: rgba(12,26,8,0.88) !important; color: #B8FF2E !important; border: 1px solid #76D600 !important; }',
+                  'body .card-banner-emo .badge-pill { background: #2D0C24 !important; color: #FF77C8 !important; border: 1px solid #FF007F !important; border-radius: 2px !important; }',
+                  'body .card-banner-emo .banner-np-bar { background: rgba(20,6,18,0.9) !important; color: #FF88D1 !important; border: 1px solid #FF007F !important; }',
+                  'body .card-banner-squiddle .badge-pill { background: linear-gradient(180deg,#FFF0FA 0%,#F2B8E8 100%) !important; color: #4A0055 !important; border: 1.5px solid #B546A6 !important; border-radius: 12px !important; }',
+                  'body .card-banner-squiddle .banner-np-bar { background: rgba(65,12,82,0.86) !important; color: #FFE0FA !important; border: 1.5px solid #F08CE0 !important; }',
+                  'body .card-banner-roblox .badge-pill { background: #E3F0FF !important; color: #003399 !important; border: 1px solid #4A7EC7 !important; border-radius: 2px !important; }',
+                  'body .card-banner-roblox .banner-np-bar { background: #F5F7FA !important; color: #111 !important; border: 1px solid #999 !important; border-radius: 2px !important; }',
+                  'body .card-banner-myou .badge-pill { background: rgba(255,255,255,0.14) !important; color: #FFE4EE !important; border: 1px solid rgba(247,181,206,0.45) !important; border-radius: 14px !important; }',
+                  'body .card-banner-myou .banner-np-bar { background: rgba(24,14,22,0.82) !important; color: #FFE4EE !important; border: 1px solid rgba(247,181,206,0.35) !important; border-radius: 10px !important; }'
+                ].join('\n');
+                document.head.appendChild(st);
+              }
+              window.pywebview = window.pywebview || {
+                api: {
+                  open_google_login: function(){ AndroidBridge.openGoogleLogin(); return Promise.resolve({ok:true}); },
+                  open_external_url: function(u){ AndroidBridge.openExternalUrl(String(u||'')); return Promise.resolve({ok:true}); },
+                  export_logs: function(l){ AndroidBridge.exportLogs(Array.isArray(l)?l.join('\n'):String(l||'')); return Promise.resolve({ok:true, path:'Downloads'}); }
+                }
+              };
+              function rgbToHex(s){
+                var m = String(s||'').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
+                if (!m || (m[4] !== undefined && parseFloat(m[4]) === 0)) return null;
+                return '#' + [1,2,3].map(function(i){ return ('0'+parseInt(m[i],10).toString(16)).slice(-2); }).join('');
+              }
+              function syncBars(){
+                var cls = document.body.className || '';
+                var map = {
+                  'theme-xp': ['#0054E3','#ECE9D8'], 'theme-aero': ['#1D79B8','#DDF3FF'],
+                  'theme-fmetro': ['#12260C','#12260C'], 'theme-winamp': ['#1E2229','#1E2229'],
+                  'theme-squiddle': ['#B96EC8','#F7DDF4'], 'theme-emo': ['#1A0B18','#1A0B18'],
+                  'theme-roblox': ['#1E5AA8','#E6E6E6'], 'theme-myou': ['#241720','#241720']
+                };
+                var topH = '#336699', botH = '#EEF2F7';
+                Object.keys(map).forEach(function(k){ if (cls.indexOf(k) >= 0){ topH = map[k][0]; botH = map[k][1]; } });
+                var tb = document.getElementById('mobileTopBar'), bn = document.getElementById('mobileBottomNav');
+                var tRgb = tb ? rgbToHex(getComputedStyle(tb).backgroundColor) : null;
+                var bRgb = bn ? rgbToHex(getComputedStyle(bn).backgroundColor) : null;
+                AndroidBridge.setSystemBarsColor(tRgb || topH, bRgb || botH);
+              }
+              syncBars(); setTimeout(syncBars, 350);
+              new MutationObserver(syncBars).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+            })();
+        """.trimIndent()
     }
 }

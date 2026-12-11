@@ -82,7 +82,7 @@ object LocalBridgeServer {
             when {
                 path == "/" || path == "/index.html" -> serveAsset(ctx, out, "index.html", "text/html; charset=utf-8")
                 path.startsWith("/assets/") -> serveAsset(ctx, out, path.removePrefix("/assets/"), mimeFor(path))
-                path.startsWith("/api/stream/") -> serveStream(out, path.removePrefix("/api/stream/"), headers["range"])
+                path.startsWith("/api/stream/") -> serveStream(ctx, out, path.removePrefix("/api/stream/"), headers["range"])
                 path.startsWith("/api/prefetch/") -> {
                     val vid = path.removePrefix("/api/prefetch/")
                     pool.execute { resolveCached(vid) }
@@ -113,7 +113,40 @@ object LocalBridgeServer {
         return u to ua
     }
 
-    private fun serveStream(out: OutputStream, vid: String, rangeHeader: String?) {
+    private fun serveStream(ctx: Context, out: OutputStream, vid: String, rangeHeader: String?) {
+        OfflineManager.getOfflineFile(ctx, vid)?.let { f ->
+            try {
+                val len = f.length()
+                var start = 0L; var end = len - 1
+                var partial = false
+                if (!rangeHeader.isNullOrBlank() && rangeHeader.startsWith("bytes=")) {
+                    val parts = rangeHeader.removePrefix("bytes=").split("-")
+                    start = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                    end = parts.getOrNull(1)?.toLongOrNull() ?: (len - 1)
+                    if (end >= len) end = len - 1
+                    partial = true
+                }
+                val chunk = (end - start + 1).coerceAtLeast(0)
+                val hdr = buildString {
+                    append("HTTP/1.1 ${if (partial) "206 Partial Content" else "200 OK"}\r\n")
+                    append("Content-Type: audio/mp4\r\nAccept-Ranges: bytes\r\nContent-Length: $chunk\r\n")
+                    if (partial) append("Content-Range: bytes $start-$end/$len\r\n")
+                    append("Connection: close\r\n\r\n")
+                }
+                out.write(hdr.toByteArray(Charsets.UTF_8))
+                java.io.RandomAccessFile(f, "r").use { raf ->
+                    raf.seek(start)
+                    val buf = ByteArray(16384); var left = chunk
+                    while (left > 0) {
+                        val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                        if (n <= 0) break
+                        out.write(buf, 0, n); left -= n
+                    }
+                }
+                out.flush()
+                return
+            } catch (_: Exception) {}
+        }
         val resolved = resolveCached(vid)
         if (resolved == null) { sendJson(out, 502, """{"error":"Stream resolve failed"}"""); return }
         val (url, ua) = resolved

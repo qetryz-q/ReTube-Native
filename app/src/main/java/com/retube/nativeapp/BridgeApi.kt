@@ -64,7 +64,7 @@ class BridgeApi(private val ctx: Context) {
                         put("accountPhotoUrl", acc?.third ?: "")
                     })
                     put("plays_count", prefs.getInt("plays_count", 0))
-                    put("offline_count", 0)
+                    put("offline_count", OfflineManager.listTracks(ctx).size)
                     put("history", buildJsonArray { hist.take(30).forEach { add(trackJson(it)) } })
                     put("cloud", buildJsonObject { put("ready", tok.isNotBlank()); put("connected", tok.isNotBlank()) })
                 }
@@ -211,8 +211,24 @@ class BridgeApi(private val ctx: Context) {
                     val (code, raw) = CloudApi.rawCall("GET", "/friends", tok)
                     val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
                     val arr = obj?.get("friends") as? JsonArray
-                    LocalBridgeServer.log("GET /api/friends/refresh -> HTTP $code, count=${arr?.size ?: -1}")
-                    200 to (arr?.toString() ?: "[]")
+                    val nowMs = System.currentTimeMillis()
+                    val cleaned = buildJsonArray {
+                        arr?.forEach { el ->
+                            val fObj = el as? JsonObject ?: return@forEach
+                            val cached = fObj["cached"] as? JsonObject
+                            val updRaw = (cached?.get("updated_at") as? JsonPrimitive)?.longOrNull ?: 0L
+                            val updMs = if (updRaw > 1_000_000_000_000L) updRaw else updRaw * 1000L
+                            val stale = updMs <= 0L || (nowMs - updMs) > 10L * 60L * 1000L
+                            if (cached != null && stale && cached.containsKey("now_playing")) {
+                                val newCached = buildJsonObject {
+                                    cached.forEach { (k, v) -> if (k == "now_playing") put(k, JsonNull) else put(k, v) }
+                                }
+                                add(buildJsonObject { fObj.forEach { (k, v) -> put(k, if (k == "cached") newCached else v) } })
+                            } else add(fObj)
+                        }
+                    }
+                    LocalBridgeServer.log("GET /api/friends/refresh -> HTTP $code, count=${cleaned.size}")
+                    200 to cleaned.toString()
                 }
             }
             path == "/api/friends/add" -> {
@@ -267,7 +283,42 @@ class BridgeApi(private val ctx: Context) {
             }
             path == "/api/bypass/status" -> 200 to """{"active":false,"mode":"native"}"""
             path == "/api/mytube/status" -> 200 to """{"running":false,"native_milestone2":true}"""
-            path == "/api/offline/list" -> 200 to "[]"
+            path == "/api/offline/list" -> {
+                val list = OfflineManager.listTracks(ctx)
+                200 to buildJsonArray {
+                    list.forEach { t ->
+                        add(buildJsonObject {
+                            put("videoId", t.id); put("title", t.title)
+                            put("artists", buildJsonArray { add(buildJsonObject { put("name", t.artist) }) })
+                            put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", t.thumb) }) })
+                            put("duration", t.duration); put("offline", true)
+                        })
+                    }
+                }.toString()
+            }
+            path == "/api/offline/save" -> {
+                val trObj = (body?.get("track") as? JsonObject) ?: body
+                val vid = (trObj?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: ""
+                if (vid.isBlank()) 400 to """{"ok":false,"error":"Missing videoId"}"""
+                else {
+                    val title = (trObj?.get("title") as? JsonPrimitive)?.contentOrNull ?: "Track"
+                    val artist = (((trObj?.get("artists") as? JsonArray)?.firstOrNull() as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull ?: "YouTube Music"
+                    val thumb = (((trObj?.get("thumbnails") as? JsonArray)?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
+                        ?: "https://i.ytimg.com/vi/$vid/hqdefault.jpg"
+                    val dur = (trObj?.get("duration") as? JsonPrimitive)?.contentOrNull ?: ""
+                    val (ok, err) = OfflineManager.downloadTrack(ctx, Track(vid, title, artist, thumb, dur))
+                    if (ok) 200 to """{"ok":true}""" else 500 to buildJsonObject { put("ok", false); put("error", err ?: "Failed") }.toString()
+                }
+            }
+            path == "/api/offline/delete" -> {
+                val vid = (body?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: ""
+                if (vid.isNotBlank()) OfflineManager.deleteTrack(ctx, vid)
+                200 to """{"ok":true}"""
+            }
+            path == "/api/download_dir/info" -> {
+                val dir = OfflineManager.offlineDir(ctx).absolutePath
+                200 to buildJsonObject { put("download_dir", dir); put("is_custom", false) }.toString()
+            }
             path == "/api/check_update" -> 200 to """{"update_available":false,"current":"native-0.4.0"}"""
             else -> 200 to """{"ok":true}"""
         }
