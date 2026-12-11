@@ -9,14 +9,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -36,6 +35,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val _likedTracks = MutableStateFlow(loadList("liked_tracks"))
     val likedTracks: StateFlow<List<Track>> = _likedTracks.asStateFlow()
     private val _queue = MutableStateFlow<List<Track>>(emptyList())
+    val queue: StateFlow<List<Track>> = _queue.asStateFlow()
     private val _currentIndex = MutableStateFlow(-1)
     private val _currentTrack = MutableStateFlow<Track?>(null)
     val currentTrack: StateFlow<Track?> = _currentTrack.asStateFlow()
@@ -49,10 +49,22 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
     private val _statusMsg = MutableStateFlow<String?>(null)
     val statusMsg: StateFlow<String?> = _statusMsg.asStateFlow()
-    private val _themeMode = MutableStateFlow(prefs.getString("theme_mode", "monet") ?: "monet")
+    private val _themeMode = MutableStateFlow(prefs.getString("theme_mode", "aero") ?: "aero")
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
+    private val _cloudToken = MutableStateFlow(prefs.getString("cloud_token", "") ?: "")
+    val cloudToken: StateFlow<String> = _cloudToken.asStateFlow()
+    private val _profile = MutableStateFlow<CloudProfile?>(null)
+    val profile: StateFlow<CloudProfile?> = _profile.asStateFlow()
+    private val _friends = MutableStateFlow<List<FriendItem>>(emptyList())
+    val friends: StateFlow<List<FriendItem>> = _friends.asStateFlow()
+    private val _cloudMsg = MutableStateFlow<String?>(null)
+    val cloudMsg: StateFlow<String?> = _cloudMsg.asStateFlow()
+    private val _waveMood = MutableStateFlow("Any")
+    val waveMood: StateFlow<String> = _waveMood.asStateFlow()
+
     init {
+        InnerTube.authCookie = prefs.getString("google_cookie", "") ?: ""
         val token = SessionToken(app, ComponentName(app, PlayerService::class.java))
         val future = MediaController.Builder(app, token).buildAsync()
         controllerFuture = future
@@ -66,11 +78,14 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                         if (state == Player.STATE_ENDED) playNext()
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { _isPlaying.value = playing }
-                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) { _isBuffering.value = false; _statusMsg.value = "ExoPlayer: ${error.errorCodeName}" }
+                    override fun onPlayerError(error: PlaybackException) {
+                        _isBuffering.value = false; _statusMsg.value = "ExoPlayer: ${error.errorCodeName}"
+                    }
                 })
             } catch (_: Exception) {}
         }, ContextCompat.getMainExecutor(app))
         refreshHome()
+        if (_cloudToken.value.isNotBlank()) refreshCloud()
         viewModelScope.launch {
             while (true) {
                 controller?.let { c ->
@@ -81,6 +96,68 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 delay(500)
             }
         }
+    }
+
+    fun onGoogleCookieCaptured(cookie: String) {
+        InnerTube.authCookie = cookie
+        prefs.edit().putString("google_cookie", cookie).apply()
+        viewModelScope.launch {
+            _cloudMsg.value = "Syncing Google & ReTube Cloud..."
+            val acc = InnerTube.fetchGoogleAccount()
+            if (acc != null) {
+                val (tok, prof) = CloudApi.authSync(acc.first, acc.second, acc.third)
+                if (!tok.isNullOrBlank()) {
+                    _cloudToken.value = tok
+                    prefs.edit().putString("cloud_token", tok).apply()
+                    _profile.value = prof
+                    refreshCloud()
+                    _cloudMsg.value = "Connected as ${acc.first}"
+                } else _cloudMsg.value = "Google OK, Cloud sync failed"
+            } else _cloudMsg.value = "Google connected (feed synced)"
+            refreshHome()
+        }
+    }
+
+    fun disconnectGoogle() {
+        InnerTube.authCookie = ""
+        _cloudToken.value = ""; _profile.value = null; _friends.value = emptyList()
+        prefs.edit().remove("google_cookie").remove("cloud_token").apply()
+        _cloudMsg.value = "Disconnected"
+        refreshHome()
+    }
+
+    fun refreshCloud() = viewModelScope.launch {
+        val tok = _cloudToken.value
+        if (tok.isBlank()) return@launch
+        val (prof, fr) = CloudApi.fetchFull(tok)
+        if (prof != null) _profile.value = prof
+        _friends.value = fr
+    }
+
+    fun saveProfileEdits(customName: String, tag: String, status: String) = viewModelScope.launch {
+        val tok = _cloudToken.value; if (tok.isBlank()) return@launch
+        val err = CloudApi.updateProfile(tok, customName.trim(), tag.trim(), status.trim())
+        _cloudMsg.value = err ?: "Profile saved"
+        refreshCloud()
+    }
+
+    fun addFriend(tagOrCode: String) = viewModelScope.launch {
+        val tok = _cloudToken.value; if (tok.isBlank() || tagOrCode.isBlank()) return@launch
+        val err = CloudApi.addFriend(tok, tagOrCode)
+        _cloudMsg.value = err ?: "Friend request sent!"
+        refreshCloud()
+    }
+
+    fun acceptFriend(uid: String) = viewModelScope.launch {
+        val tok = _cloudToken.value; if (tok.isBlank()) return@launch
+        CloudApi.acceptFriend(tok, uid)
+        refreshCloud()
+    }
+
+    fun removeFriend(uid: String) = viewModelScope.launch {
+        val tok = _cloudToken.value; if (tok.isBlank()) return@launch
+        CloudApi.removeFriend(tok, uid)
+        refreshCloud()
     }
 
     fun refreshHome() = viewModelScope.launch {
@@ -97,7 +174,18 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setWaveMood(mood: String) { _waveMood.value = mood }
+
     fun startMyWave() {
+        val mood = _waveMood.value
+        if (mood != "Any") {
+            viewModelScope.launch {
+                val res = InnerTube.searchMusic("$mood music mix")
+                if (res.isNotEmpty()) playTrack(res.random(), res)
+                else _homeTracks.value.randomOrNull()?.let { playTrack(it, listOf(it)) }
+            }
+            return
+        }
         val seed = _likedTracks.value.randomOrNull() ?: _homeTracks.value.randomOrNull() ?: return
         playTrack(seed, listOf(seed))
     }
@@ -119,6 +207,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             val meta = MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setArtworkUri(Uri.parse(track.thumb)).build()
             val item = MediaItem.Builder().setMediaId(track.id).setUri(url).setCustomCacheKey(track.id).setMediaMetadata(meta).build()
             controller?.apply { setMediaItem(item); prepare(); play() }
+            if (_cloudToken.value.isNotBlank()) CloudApi.updateProfile(_cloudToken.value, nowPlaying = track)
             if (_queue.value.size - _currentIndex.value <= 3) {
                 val existing = _queue.value.map { it.id }.toSet()
                 val add = InnerTube.fetchRadio(track.id).filter { it.id !in existing }
@@ -142,11 +231,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _likedTracks.value = upd; saveList("liked_tracks", upd)
     }
     fun setTheme(mode: String) { _themeMode.value = mode; prefs.edit().putString("theme_mode", mode).apply() }
-
     private fun saveList(key: String, list: List<Track>) = prefs.edit().putString(key, json.encodeToString(list)).apply()
     private fun loadList(key: String): List<Track> = try {
         prefs.getString(key, null)?.let { json.decodeFromString<List<Track>>(it) } ?: emptyList()
     } catch (_: Exception) { emptyList() }
-
     override fun onCleared() { controllerFuture?.let { MediaController.releaseFuture(it) }; super.onCleared() }
 }
