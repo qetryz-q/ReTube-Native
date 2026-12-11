@@ -352,4 +352,68 @@ class BridgeApi(private val ctx: Context) {
             else -> 200 to """{"ok":true}"""
         }
     }
+
+    private fun videoJson(v: YtVideo) = buildJsonObject {
+        put("id", v.id); put("title", v.title); put("author", v.author)
+        put("views", v.views); put("duration", v.duration); put("thumb", v.thumb)
+        put("published", ""); put("channelId", ""); put("avatar", "")
+    }
+
+    suspend fun dispatchMyTube(method: String, path: String, q: Map<String, String>, bodyStr: String): Pair<Int, String> {
+        return when {
+            path == "/api/home" -> {
+                val list = InnerTube.fetchVideoFeed(null, "FEwhat_to_watch")
+                200 to buildJsonObject { put("videos", buildJsonArray { list.forEach { add(videoJson(it)) } }); put("continuation", JsonNull) }.toString()
+            }
+            path == "/api/search" -> {
+                val list = InnerTube.fetchVideoFeed(q["q"] ?: "")
+                200 to buildJsonObject { put("videos", buildJsonArray { list.forEach { add(videoJson(it)) } }); put("channels", buildJsonArray {}); put("continuation", JsonNull) }.toString()
+            }
+            path == "/api/subscriptions" -> {
+                val list = InnerTube.fetchVideoFeed(null, "FEsubscriptions")
+                200 to buildJsonObject { put("videos", buildJsonArray { list.forEach { add(videoJson(it)) } }); put("continuation", JsonNull) }.toString()
+            }
+            path == "/api/history" -> {
+                val list = InnerTube.fetchVideoFeed(null, "FEhistory")
+                200 to buildJsonObject { put("videos", buildJsonArray { list.forEach { add(videoJson(it)) } }); put("continuation", JsonNull) }.toString()
+            }
+            path == "/api/profile" -> {
+                val acc = googleAcc ?: InnerTube.fetchGoogleAccount()?.also { googleAcc = it }
+                val pls = InnerTube.fetchLibraryPlaylists()
+                200 to buildJsonObject {
+                    put("loggedIn", InnerTube.authCookie.isNotBlank())
+                    put("name", acc?.first ?: "Guest"); put("handle", acc?.second ?: "@local"); put("avatar", acc?.third ?: "")
+                    put("playlists", buildJsonArray {
+                        pls.forEach { p -> add(buildJsonObject { put("id", p.id); put("title", p.title); put("count", p.subtitle); put("thumb", p.thumb) }) }
+                    })
+                }.toString()
+            }
+            path.startsWith("/api/video/") -> {
+                val rawId = path.removePrefix("/api/video/").removeSuffix("/meta")
+                val (_, related) = InnerTube.fetchVideoNext(rawId)
+                val firstTitle = related.firstOrNull()?.let { "" } ?: ""
+                val out = buildJsonObject {
+                    put("id", rawId); put("title", "YouTube Video ($rawId)"); put("author", "YouTube")
+                    put("views", ""); put("published", ""); put("description", ""); put("likes", "Like")
+                    put("qualities", buildJsonArray {
+                        add(buildJsonObject {
+                            put("label", "720p HD"); put("height", 720); put("adaptive", false)
+                            put("url", "/api/video/stream/$rawId")
+                        })
+                    })
+                    put("audioTracks", buildJsonArray {})
+                    put("related", buildJsonArray { related.forEach { add(videoJson(it)) } })
+                }
+                200 to out.toString()
+            }
+            path.startsWith("/api/comments/") -> 200 to """{"comments":[],"count":""}"""
+            path.startsWith("/api/ryd/") -> 200 to """{"dislikes":0}"""
+            path.startsWith("/api/sponsorblock/") -> 200 to "[]"
+            path == "/api/offline/videos" -> 200 to "[]"
+            path == "/api/sync/state" -> 200 to """{"liked":[],"watchLater":[]}"""
+            path == "/api/suggest" -> 200 to "[]"
+            else -> 200 to """{"ok":true}"""
+        }
+    }
+
 }

@@ -435,33 +435,60 @@ object InnerTube {
         })
     }
 
-    suspend fun fetchVideoFeed(query: String? = null): List<YtVideo> {
+    suspend fun fetchVideoFeed(query: String? = null, browseId: String = "FEwhat_to_watch"): List<YtVideo> {
+        ensureVisitorData()
         val url = if (query.isNullOrBlank()) "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"
         else "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
         val body = buildJsonObject {
             put("context", webYtCtx())
-            if (query.isNullOrBlank()) put("browseId", "FEwhat_to_watch") else put("query", query)
+            if (query.isNullOrBlank()) put("browseId", browseId) else put("query", query)
         }
         val (root, _) = postJson(url, body, YTM_UA, "https://www.youtube.com", "1", "2.20241201.00.00")
-        if (root == null) return emptyList()
         val out = mutableListOf<YtVideo>()
-        extractVideos(root, out)
-        return out.distinctBy { it.id }.take(30)
+        if (root != null) extractVideos(root, out)
+        if (out.isEmpty() && query.isNullOrBlank() && browseId == "FEwhat_to_watch") {
+            val fbBody = buildJsonObject { put("context", webYtCtx()); put("query", "music gaming tech trending") }
+            val (fbRoot, _) = postJson("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", fbBody, YTM_UA, "https://www.youtube.com", "1", "2.20241201.00.00")
+            if (fbRoot != null) extractVideos(fbRoot, out)
+        }
+        return out.distinctBy { it.id }.take(36)
+    }
+
+    suspend fun fetchVideoNext(videoId: String): Pair<JsonObject?, List<YtVideo>> {
+        val body = buildJsonObject { put("context", webYtCtx()); put("videoId", videoId) }
+        val (root, _) = postJson("https://www.youtube.com/youtubei/v1/next?prettyPrint=false", body, YTM_UA, "https://www.youtube.com", "1", "2.20241201.00.00")
+        val rel = mutableListOf<YtVideo>()
+        if (root != null) extractVideos(root, rel)
+        return root to rel.filter { it.id != videoId }.distinctBy { it.id }.take(20)
     }
 
     private fun extractVideos(el: JsonElement, out: MutableList<YtVideo>) {
         when (el) {
             is JsonArray -> el.forEach { extractVideos(it, out) }
             is JsonObject -> {
-                (el["videoRenderer"] as? JsonObject)?.let { v ->
-                    val id = (v["videoId"] as? JsonPrimitive)?.contentOrNull ?: return@let
-                    val title = runsText(v["title"] as? JsonObject)
-                    if (title.isBlank()) return@let
-                    val author = runsText(v["ownerText"] as? JsonObject).ifBlank { runsText(v["longBylineText"] as? JsonObject) }
-                    val views = runsText(v["shortViewCountText"] as? JsonObject).ifBlank { runsText(v["viewCountText"] as? JsonObject) }
-                    val dur = runsText(v["lengthText"] as? JsonObject)
-                    val thumb = bestThumb(v["thumbnail"] as? JsonObject).ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" }
-                    out.add(YtVideo(id, title, author.ifBlank { "YouTube" }, views, dur, thumb))
+                for (key in listOf("videoRenderer", "compactVideoRenderer", "gridVideoRenderer", "playlistVideoRenderer")) {
+                    (el[key] as? JsonObject)?.let { v ->
+                        val id = (v["videoId"] as? JsonPrimitive)?.contentOrNull ?: return@let
+                        val title = runsText(v["title"] as? JsonObject)
+                        if (title.isBlank()) return@let
+                        val author = runsText(v["ownerText"] as? JsonObject)
+                            .ifBlank { runsText(v["shortBylineText"] as? JsonObject) }
+                            .ifBlank { runsText(v["longBylineText"] as? JsonObject) }
+                        val views = runsText(v["shortViewCountText"] as? JsonObject).ifBlank { runsText(v["viewCountText"] as? JsonObject) }
+                        val dur = runsText(v["lengthText"] as? JsonObject)
+                        val thumb = bestThumb(v["thumbnail"] as? JsonObject).ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" }
+                        out.add(YtVideo(id, title, author.ifBlank { "YouTube" }, views, dur, thumb))
+                    }
+                }
+                (el["lockupViewModel"] as? JsonObject)?.let { lv ->
+                    val id = (lv["contentId"] as? JsonPrimitive)?.contentOrNull ?: return@let
+                    if (id.length != 11) return@let
+                    val meta = ((lv["metadata"] as? JsonObject)?.get("lockupMetadataViewModel") as? JsonObject)
+                    val title = ((meta?.get("title") as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull ?: return@let
+                    val rows = ((meta["metadata"] as? JsonObject)?.get("contentMetadataViewModel") as? JsonObject)?.get("metadataRows") as? JsonArray
+                    val author = ((((rows?.getOrNull(0) as? JsonObject)?.get("metadataParts") as? JsonArray)?.firstOrNull() as? JsonObject)?.get("text") as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull ?: "YouTube"
+                    val views = ((((rows?.getOrNull(1) as? JsonObject)?.get("metadataParts") as? JsonArray)?.firstOrNull() as? JsonObject)?.get("text") as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull ?: ""
+                    out.add(YtVideo(id, title, author, views, "", "https://i.ytimg.com/vi/$id/hqdefault.jpg"))
                 }
                 el.values.forEach { extractVideos(it, out) }
             }

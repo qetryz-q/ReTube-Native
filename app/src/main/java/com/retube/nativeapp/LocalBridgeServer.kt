@@ -85,7 +85,11 @@ object LocalBridgeServer {
 
             when {
                 path == "/" || path == "/index.html" -> serveAsset(ctx, out, "index.html", "text/html; charset=utf-8")
-                path == "/video" -> serveAsset(ctx, out, "video.html", "text/html; charset=utf-8")
+                path == "/video" -> serveAsset(ctx, out, "mytube.html", "text/html; charset=utf-8")
+                path.startsWith("/mt/api/") -> {
+                    val (code, json) = runBlocking { api.dispatchMyTube(method, path.removePrefix("/mt"), query, bodyStr) }
+                    sendJson(out, code, json)
+                }
                 path.startsWith("/api/video/stream/") -> serveVideoStream(out, path.removePrefix("/api/video/stream/"), headers["range"])
                 path == "/api/profile/upload_avatar" || path == "/api/stickers/upload" -> handleImageUpload(out, headers["content-type"] ?: "", bodyBytes)
                 path.startsWith("/assets/") -> serveAsset(ctx, out, path.removePrefix("/assets/"), mimeFor(path))

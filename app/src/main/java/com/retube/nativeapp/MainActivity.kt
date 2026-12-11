@@ -334,8 +334,7 @@ class MainActivity : ComponentActivity() {
                   'body .card-banner-roblox .badge-pill { background: #E3F0FF !important; color: #003399 !important; border: 1px solid #4A7EC7 !important; border-radius: 2px !important; }',
                   'body .card-banner-roblox .banner-np-bar { background: #F5F7FA !important; color: #111 !important; border: 1px solid #999 !important; border-radius: 2px !important; }',
                   'body .card-banner-myou .badge-pill { background: rgba(255,255,255,0.14) !important; color: #FFE4EE !important; border: 1px solid rgba(247,181,206,0.45) !important; border-radius: 14px !important; }',
-                  'body .card-banner-myou .banner-np-bar { background: rgba(24,14,22,0.82) !important; color: #FFE4EE !important; border: 1px solid rgba(247,181,206,0.35) !important; border-radius: 10px !important; }'
-
+                  'body .card-banner-myou .banner-np-bar { background: rgba(24,14,22,0.82) !important; color: #FFE4EE !important; border: 1px solid rgba(247,181,206,0.35) !important; border-radius: 10px !important; }',
                   '.banner-stage > div:not(.banner-stickers-layer) { position: relative !important; z-index: 3 !important; }',
                   'body .card-banner-aero > div:not(.banner-stickers-layer), body .card-banner-metro > div:not(.banner-stickers-layer), body .card-banner-classic > div:not(.banner-stickers-layer), body .card-banner-roblox > div:not(.banner-stickers-layer), body .card-banner-squiddle > div:not(.banner-stickers-layer) { text-shadow: 0 1px 2px rgba(255,255,255,0.92), 0 0 6px rgba(255,255,255,0.75); }',
                   'body .card-banner-emo > div:not(.banner-stickers-layer), body .card-banner-fmetro > div:not(.banner-stickers-layer), body .card-banner-myou > div:not(.banner-stickers-layer) { text-shadow: 0 1px 3px rgba(0,0,0,0.92), 0 0 6px rgba(0,0,0,0.75); }',
@@ -380,7 +379,7 @@ class MainActivity : ComponentActivity() {
               if (!document.getElementById('rtPlModal')) {
                 var m = document.createElement('div'); m.id = 'rtPlModal';
                 m.onclick = function(e){ if (e.target === m) m.classList.remove('open'); };
-                m.innerHTML = '<div id="rtPlCard"><div id="rtPlHead"><span id="rtPlTitle">Add to Playlist</span><button class="btn-classic" onclick="document.getElementById(\'rtPlModal\').classList.remove(\'open\')">✕</button></div><div id="rtPlList"></div></div>';
+                m.innerHTML = '<div id="rtPlCard"><div id="rtPlHead"><span id="rtPlTitle">Add to Playlist</span><button id="rtPlClose" class="btn-classic">✕</button></div><div id="rtPlList"></div></div>'; m.querySelector('#rtPlClose').onclick = function(){ m.classList.remove('open'); };
                 document.body.appendChild(m);
               }
               window.addToPlaylistPrompt = async function(idx){
