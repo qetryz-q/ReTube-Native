@@ -102,9 +102,10 @@ object OfflineManager {
             val chunkSize = 2L * 1024L * 1024L
             var offset = 0L
             var totalBytes = -1L
+            var done = false
             val buf = ByteArray(32768)
             FileOutputStream(tmp).use { fos ->
-                while (totalBytes < 0 || offset < totalBytes) {
+                while (!done && (totalBytes < 0 || offset < totalBytes)) {
                     val end = if (totalBytes > 0) minOf(offset + chunkSize - 1, totalBytes - 1) else (offset + chunkSize - 1)
                     val req = Request.Builder().url(url).header("User-Agent", ua)
                         .header("Range", "bytes=$offset-$end").build()
@@ -125,7 +126,7 @@ object OfflineManager {
                                 notifyProgress(ctx, track.title, pct, false)
                             }
                         }
-                        if (chunkRead == 0L || resp.code == 200) break
+                        if (chunkRead == 0L || resp.code == 200) done = true
                     }
                 }
             }
