@@ -171,10 +171,10 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     fun saveProfileEdits(
         customName: String, tag: String, status: String,
         bio: String? = null, mood: String? = null, banner: String? = null,
-        frame: String? = null, stickers: List<BannerSticker>? = null
+        frame: String? = null, stickers: List<BannerSticker>? = null, avatarUrl: String? = null
     ) = viewModelScope.launch {
         val tok = _cloudToken.value; if (tok.isBlank()) return@launch
-        val err = CloudApi.updateProfile(tok, customName.trim(), tag.trim(), status.trim(), bio, mood, frame, banner, stickers)
+        val err = CloudApi.updateProfile(tok, customName.trim(), tag.trim(), status.trim(), bio, mood, frame, banner, stickers, avatarUrl)
         _cloudMsg.value = err ?: "Profile saved"
         refreshCloud()
     }

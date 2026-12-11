@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 185" preserveAspectRatio="xMidYMid slice">
+<defs>
+  <radialGradient id="bg" cx="82%" cy="30%" r="65%">
+    <stop offset="0%" stop-color="#8CE600" stop-opacity="0.48"/>
+    <stop offset="60%" stop-color="#16360C" stop-opacity="0.4"/>
+    <stop offset="100%" stop-color="#050805" stop-opacity="1"/>
+  </radialGradient>
+  <pattern id="d" width="10" height="10" patternUnits="userSpaceOnUse">
+    <circle cx="3" cy="3" r="1.5" fill="#8CE600" opacity="0.28"/>
+  </pattern>
+</defs>
+<rect width="560" height="185" fill="#050805"/>
+<rect width="560" height="185" fill="url(#d)"/>
+<rect width="560" height="185" fill="url(#bg)"/>
+<circle cx="495" cy="58" r="64" fill="#050805" stroke="#FFFFFF" stroke-width="3" opacity="0.9"/>
+<circle cx="495" cy="58" r="44" fill="#8CE600" opacity="0.68"/>
+<circle cx="495" cy="58" r="22" fill="#050805" stroke="#FFFFFF" stroke-width="3"/>
+<polygon points="418,16 425,36 446,36 429,48 435,68 418,56 401,68 407,48 390,36 411,36" fill="#A6FF1F" stroke="#050805" stroke-width="2"/>
+<g fill="#8CE600" opacity="0.35">
+  <rect x="330" y="152" width="8" height="33"/><rect x="342" y="135" width="8" height="50"/>
+  <rect x="354" y="160" width="8" height="25"/><rect x="366" y="125" width="8" height="60"/>
+  <rect x="378" y="145" width="8" height="40"/><rect x="390" y="158" width="8" height="27"/>
+</g>
+</svg>

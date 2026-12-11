@@ -32,7 +32,8 @@ data class FriendItem(
     val friendshipStatus: String = "accepted", val isIncoming: Boolean = false,
     val statusText: String = "", val nowPlaying: String = "",
     val bio: String = "", val mood: String = "", val frame: String = "none",
-    val banner: String = "classic", val stickers: List<BannerSticker> = emptyList()
+    val banner: String = "classic", val stickers: List<BannerSticker> = emptyList(),
+    val playsCount: Int = 0, val nowPlayingTrack: Track? = null, val top5: List<Track> = emptyList()
 )
 
 object CloudApi {
@@ -84,7 +85,7 @@ object CloudApi {
     suspend fun updateProfile(
         token: String, customName: String? = null, tag: String? = null, status: String? = null,
         bio: String? = null, mood: String? = null, frame: String? = null, banner: String? = null,
-        stickers: List<BannerSticker>? = null, nowPlaying: Track? = null
+        stickers: List<BannerSticker>? = null, avatarUrl: String? = null, nowPlaying: Track? = null
     ): String? {
         val body = buildJsonObject {
             customName?.let { put("custom_name", it) }
@@ -94,6 +95,7 @@ object CloudApi {
             mood?.let { put("mood", it) }
             frame?.let { put("frame", it) }
             banner?.let { put("banner", it) }
+            avatarUrl?.let { put("avatar_url", it) }
             stickers?.let { list ->
                 put("stickers", buildJsonArray {
                     list.forEach { st ->
@@ -161,16 +163,25 @@ object CloudApi {
     private fun parseFriend(o: JsonObject): FriendItem {
         val c = o["cached"] as? JsonObject
         val np = c?.get("now_playing") as? JsonObject
-        val npT = str(np, "title"); val npA = str(np, "artist")
+        val npT = str(np, "title"); val npA = str(np, "artist"); val npId = str(np, "id")
+        val npTrack = if (npId.isNotBlank() && npT.isNotBlank()) Track(npId, npT, npA, str(np, "thumb").ifBlank { "https://i.ytimg.com/vi/$npId/hqdefault.jpg" }) else null
+        val top5List = (c?.get("top5") as? JsonArray)?.mapNotNull { el ->
+            val t = el as? JsonObject ?: return@mapNotNull null
+            val tid = str(t, "id").ifBlank { str(t, "videoId") }; val tt = str(t, "title")
+            if (tid.isBlank() || tt.isBlank()) null
+            else Track(tid, tt, str(t, "artist"), str(t, "thumb").ifBlank { "https://i.ytimg.com/vi/$tid/hqdefault.jpg" })
+        } ?: emptyList()
         return FriendItem(
             uid = str(o, "id"), name = str(c, "name").ifBlank { "Friend" },
             tag = str(c, "tag"), avatarUrl = str(c, "avatar").ifBlank { str(c, "avatar_url") },
             friendshipStatus = str(o, "friendship_status").ifBlank { "accepted" },
             isIncoming = (o["pending_incoming"] as? JsonPrimitive)?.booleanOrNull ?: false,
-            statusText = str(c, "status"), nowPlaying = if (npT.isNotBlank()) "$npT — $npA" else "",
+            statusText = str(c, "status"), nowPlaying = if (npT.isNotBlank()) "$npT - $npA" else "",
             bio = str(c, "bio"), mood = str(c, "mood"),
             frame = str(c, "frame").ifBlank { "none" }, banner = str(c, "banner").ifBlank { "classic" },
-            stickers = parseStickers(c?.get("stickers"))
+            stickers = parseStickers(c?.get("stickers")),
+            playsCount = (c?.get("plays_count") as? JsonPrimitive)?.intOrNull ?: 0,
+            nowPlayingTrack = npTrack, top5 = top5List
         )
     }
 }
