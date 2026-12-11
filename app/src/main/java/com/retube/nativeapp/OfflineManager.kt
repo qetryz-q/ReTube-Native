@@ -98,22 +98,34 @@ object OfflineManager {
         try {
             val res = InnerTube.resolveAudioUrl(track.id)
             val url = res.url ?: throw Exception(res.error ?: "No stream URL")
-            val req = Request.Builder().url(url).header("User-Agent", res.userAgent ?: "Mozilla/5.0").build()
-            ReTubeApp.http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
-                val body = resp.body ?: throw Exception("Empty body")
-                val totalBytes = body.contentLength()
-                var readBytes = 0L
-                val buf = ByteArray(16384)
-                FileOutputStream(tmp).use { fos ->
-                    body.byteStream().use { ins ->
-                        while (true) {
-                            val n = ins.read(buf); if (n <= 0) break
-                            fos.write(buf, 0, n)
-                            readBytes += n
-                            val pct = if (totalBytes > 0) ((readBytes * 100L) / totalBytes).toInt() else -1
-                            notifyProgress(ctx, track.title, pct, false)
+            val ua = res.userAgent ?: "Mozilla/5.0"
+            val chunkSize = 2L * 1024L * 1024L
+            var offset = 0L
+            var totalBytes = -1L
+            val buf = ByteArray(32768)
+            FileOutputStream(tmp).use { fos ->
+                while (totalBytes < 0 || offset < totalBytes) {
+                    val end = if (totalBytes > 0) minOf(offset + chunkSize - 1, totalBytes - 1) else (offset + chunkSize - 1)
+                    val req = Request.Builder().url(url).header("User-Agent", ua)
+                        .header("Range", "bytes=$offset-$end").build()
+                    ReTubeApp.http.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful && resp.code != 206) throw Exception("HTTP ${resp.code}")
+                        if (totalBytes < 0) {
+                            val cr = resp.header("Content-Range") ?: ""
+                            totalBytes = cr.substringAfter("/", "").toLongOrNull() ?: resp.body?.contentLength() ?: -1L
                         }
+                        val body = resp.body ?: throw Exception("Empty body")
+                        var chunkRead = 0L
+                        body.byteStream().use { ins ->
+                            while (true) {
+                                val n = ins.read(buf); if (n <= 0) break
+                                fos.write(buf, 0, n)
+                                offset += n; chunkRead += n
+                                val pct = if (totalBytes > 0) ((offset * 100L) / totalBytes).toInt() else -1
+                                notifyProgress(ctx, track.title, pct, false)
+                            }
+                        }
+                        if (chunkRead == 0L || resp.code == 200) break
                     }
                 }
             }

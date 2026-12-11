@@ -385,8 +385,8 @@ class MainActivity : ComponentActivity() {
               window.addToPlaylistPrompt = async function(idx){
                 var track = (typeof currentTracks !== 'undefined') ? currentTracks[idx] : null;
                 if (!track) return;
-                if (!window.cachedPlaylists || !cachedPlaylists.length) { if (typeof loadPlaylists === 'function') await loadPlaylists(); }
-                var list = window.cachedPlaylists || [];
+                var list = [];
+                try { list = await (await fetch('/api/playlists')).json(); if (!Array.isArray(list)) list = []; } catch(e) { list = []; }
                 var modal = document.getElementById('rtPlModal');
                 var box = document.getElementById('rtPlList');
                 document.getElementById('rtPlTitle').textContent = 'Add: ' + (track.title || 'Track').slice(0, 28);
@@ -413,6 +413,13 @@ class MainActivity : ComponentActivity() {
                 }
                 modal.classList.add('open');
               };
+              var vBtn = document.getElementById('mobnav-video');
+              if (vBtn) vBtn.addEventListener('click', function(){
+                setTimeout(function(){
+                  var fr = document.getElementById('mytubeFrame');
+                  if (fr && (!fr.src || fr.src === 'about:blank')) fr.src = window.location.origin + '/video';
+                }, 150);
+              });
             })();
         """.trimIndent()
     }

@@ -19,6 +19,8 @@ data class YtPlaylist(val id: String, val title: String, val subtitle: String = 
 data class HomeItem(val title: String, val subtitle: String, val thumb: String, val videoId: String? = null, val playlistId: String? = null, val browseId: String? = null)
 data class HomeShelf(val title: String, val items: List<HomeItem>)
 data class YtVideo(val id: String, val title: String, val author: String, val views: String, val duration: String, val thumb: String)
+data class VideoQuality(val label: String, val height: Int, val fps: Int, val url: String, val adaptive: Boolean, val mime: String)
+data class VideoPlayback(val id: String, val title: String, val author: String, val channelId: String, val views: String, val description: String, val ua: String, val qualities: List<VideoQuality>, val audioUrls: List<Pair<String, String>>)
 
 object InnerTube {
     private val json = Json { ignoreUnknownKeys = true }
@@ -81,7 +83,7 @@ object InnerTube {
             if (clientNameId != null) rb.header("X-YouTube-Client-Name", clientNameId)
             if (clientVersion != null) rb.header("X-YouTube-Client-Version", clientVersion)
             if (visitorData.isNotBlank()) rb.header("X-Goog-Visitor-Id", visitorData)
-            if (authCookie.isNotBlank() && origin.contains("music.youtube.com")) {
+            if (authCookie.isNotBlank() && origin.contains("youtube.com")) {
                 rb.header("Cookie", authCookie)
                 rb.header("X-Origin", origin)
                 rb.header("X-Goog-AuthUser", "0")
@@ -549,6 +551,85 @@ object InnerTube {
         }
         val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse/edit_playlist?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
         return root != null && (root["status"] as? JsonPrimitive)?.contentOrNull == "STATUS_SUCCEEDED"
+    }
+
+
+    suspend fun fetchVideoPlayback(videoId: String): VideoPlayback? {
+        ensureVisitorData()
+        val clients = listOf(
+            Triple("ANDROID", "19.29.37", "com.google.android.youtube/19.29.37 (Linux; U; Android 14; en_US) gzip"),
+            Triple("IOS", "19.29.1", "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)")
+        )
+        for ((name, ver, ua) in clients) {
+            val body = buildJsonObject {
+                put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true)
+                put("context", buildJsonObject {
+                    put("client", buildJsonObject {
+                        put("clientName", name); put("clientVersion", ver)
+                        put("hl", "en"); put("gl", "US")
+                        if (name == "ANDROID") put("androidSdkVersion", 34)
+                        if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                    })
+                })
+            }
+            val (root, _) = postJson("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, ua, "https://www.youtube.com", if (name == "ANDROID") "3" else "5", ver)
+            val sd = root?.get("streamingData") as? JsonObject ?: continue
+            val vd = root["videoDetails"] as? JsonObject
+            val title = (vd?.get("title") as? JsonPrimitive)?.contentOrNull ?: "YouTube Video"
+            val author = (vd?.get("author") as? JsonPrimitive)?.contentOrNull ?: "YouTube"
+            val chId = (vd?.get("channelId") as? JsonPrimitive)?.contentOrNull ?: ""
+            val views = (vd?.get("viewCount") as? JsonPrimitive)?.contentOrNull?.let { "$it views" } ?: ""
+            val desc = (vd?.get("shortDescription") as? JsonPrimitive)?.contentOrNull ?: ""
+
+            val qualities = mutableListOf<VideoQuality>()
+            val seenH = mutableSetOf<String>()
+            val muxed = (sd["formats"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+            val adaptive = (sd["adaptiveFormats"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+
+            val audios = adaptive.filter {
+                val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
+                m.startsWith("audio/") && (it["url"] as? JsonPrimitive)?.contentOrNull != null
+            }.sortedByDescending {
+                val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
+                (if (m.contains("mp4a")) 1_000_000 else 0) + ((it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0)
+            }.mapNotNull {
+                val u = (it["url"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "audio/mp4"
+                u to m
+            }
+
+            // Adaptive video tracks (up to 4K / 2K / 1080p60 / 720p60) when audio is available
+            if (audios.isNotEmpty()) {
+                adaptive.filter {
+                    val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
+                    m.startsWith("video/mp4") && (it["url"] as? JsonPrimitive)?.contentOrNull != null
+                }.sortedByDescending {
+                    ((it["height"] as? JsonPrimitive)?.intOrNull ?: 0) * 100 + ((it["fps"] as? JsonPrimitive)?.intOrNull ?: 30)
+                }.forEach { f ->
+                    val h = (f["height"] as? JsonPrimitive)?.intOrNull ?: return@forEach
+                    val fps = (f["fps"] as? JsonPrimitive)?.intOrNull ?: 30
+                    val u = (f["url"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
+                    val m = (f["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "video/mp4"
+                    val tag = if (h >= 2160) "2160p 4K" else if (h >= 1440) "1440p 2K" else if (fps >= 50) "${h}p${fps}" else "${h}p"
+                    if (seenH.add(tag)) qualities.add(VideoQuality(tag, h, fps, u, true, m))
+                }
+            }
+            // Muxed fallback formats (360p / 720p with built-in audio)
+            muxed.filter { (it["url"] as? JsonPrimitive)?.contentOrNull != null }
+                .sortedByDescending { (it["height"] as? JsonPrimitive)?.intOrNull ?: 0 }
+                .forEach { f ->
+                    val h = (f["height"] as? JsonPrimitive)?.intOrNull ?: 360
+                    val u = (f["url"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
+                    val m = (f["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "video/mp4"
+                    val tag = "${h}p (Muxed)"
+                    if (seenH.add(tag)) qualities.add(VideoQuality(tag, h, 30, u, false, m))
+                }
+
+            if (qualities.isNotEmpty()) {
+                return VideoPlayback(videoId, title, author, chId, views, desc, ua, qualities, audios.take(2))
+            }
+        }
+        return null
     }
 
 }

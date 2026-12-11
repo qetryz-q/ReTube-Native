@@ -353,6 +353,14 @@ class BridgeApi(private val ctx: Context) {
         }
     }
 
+    suspend fun saveAvatarToCloud(url: String): String? {
+        val tok = ensureCloudToken()
+        if (tok.isBlank()) return null
+        val (_, raw) = CloudApi.rawCall("PUT", "/profile", tok, buildJsonObject { put("avatar", url) }.toString())
+        val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+        return (obj?.get("profile") as? JsonObject)?.toString()
+    }
+
     private fun videoJson(v: YtVideo) = buildJsonObject {
         put("id", v.id); put("title", v.title); put("author", v.author)
         put("views", v.views); put("duration", v.duration); put("thumb", v.thumb)
@@ -390,21 +398,38 @@ class BridgeApi(private val ctx: Context) {
             }
             path.startsWith("/api/video/") -> {
                 val rawId = path.removePrefix("/api/video/").removeSuffix("/meta")
+                val pb = InnerTube.fetchVideoPlayback(rawId)
                 val (_, related) = InnerTube.fetchVideoNext(rawId)
-                val firstTitle = related.firstOrNull()?.let { "" } ?: ""
-                val out = buildJsonObject {
-                    put("id", rawId); put("title", "YouTube Video ($rawId)"); put("author", "YouTube")
-                    put("views", ""); put("published", ""); put("description", ""); put("likes", "Like")
-                    put("qualities", buildJsonArray {
-                        add(buildJsonObject {
-                            put("label", "720p HD"); put("height", 720); put("adaptive", false)
-                            put("url", "/api/video/stream/$rawId")
+                if (pb == null) {
+                    200 to """{"error":"Could not load video stream"}"""
+                } else {
+                    val audioProxyUrls = pb.audioUrls.mapIndexed { idx, (u, m) ->
+                        val pu = LocalBridgeServer.registerProxyUrl(u, pb.ua, m.substringBefore(";"))
+                        Triple("Audio ${idx + 1}", pu, m)
+                    }
+                    val out = buildJsonObject {
+                        put("id", pb.id); put("title", pb.title); put("author", pb.author)
+                        put("channelId", pb.channelId); put("views", pb.views); put("published", "")
+                        put("description", pb.description); put("likes", "Like")
+                        put("qualities", buildJsonArray {
+                            pb.qualities.forEach { q ->
+                                val pu = LocalBridgeServer.registerProxyUrl(q.url, pb.ua, q.mime.substringBefore(";"))
+                                add(buildJsonObject {
+                                    put("label", q.label); put("height", q.height)
+                                    put("fps", q.fps); put("adaptive", q.adaptive); put("url", pu)
+                                })
+                            }
                         })
-                    })
-                    put("audioTracks", buildJsonArray {})
-                    put("related", buildJsonArray { related.forEach { add(videoJson(it)) } })
+                        put("audioUrl", audioProxyUrls.firstOrNull()?.second ?: "")
+                        put("audioTracks", buildJsonArray {
+                            audioProxyUrls.forEach { (lbl, pu, _) ->
+                                add(buildJsonObject { put("label", lbl); put("url", pu) })
+                            }
+                        })
+                        put("related", buildJsonArray { related.forEach { add(videoJson(it)) } })
+                    }
+                    200 to out.toString()
                 }
-                200 to out.toString()
             }
             path.startsWith("/api/comments/") -> 200 to """{"comments":[],"count":""}"""
             path.startsWith("/api/ryd/") -> 200 to """{"dislikes":0}"""
