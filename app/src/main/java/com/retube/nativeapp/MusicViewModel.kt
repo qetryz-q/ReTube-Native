@@ -66,6 +66,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                         if (state == Player.STATE_ENDED) playNext()
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { _isPlaying.value = playing }
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) { _isBuffering.value = false; _statusMsg.value = "ExoPlayer: ${error.errorCodeName}" }
                 })
             } catch (_: Exception) {}
         }, ContextCompat.getMainExecutor(app))
@@ -112,8 +113,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }
         _currentTrack.value = track; _isBuffering.value = true; _statusMsg.value = null
         viewModelScope.launch {
-            val url = InnerTube.resolveAudioUrl(track.id)
-            if (url == null) { _isBuffering.value = false; _statusMsg.value = "Stream unavailable for ${track.title}"; return@launch }
+            val res = InnerTube.resolveAudioUrl(track.id)
+            val url = res.url
+            if (url == null) { _isBuffering.value = false; _statusMsg.value = "Stream error: ${res.error}"; return@launch }
             val meta = MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setArtworkUri(Uri.parse(track.thumb)).build()
             val item = MediaItem.Builder().setMediaId(track.id).setUri(url).setCustomCacheKey(track.id).setMediaMetadata(meta).build()
             controller?.apply { setMediaItem(item); prepare(); play() }

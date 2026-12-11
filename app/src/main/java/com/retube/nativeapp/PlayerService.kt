@@ -18,7 +18,7 @@ class PlayerService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val okFactory = OkHttpDataSource.Factory(ReTubeApp.http)
+        val okFactory = OkHttpDataSource.Factory(ReTubeApp.http).setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15")
         val cacheFactory = CacheDataSource.Factory()
             .setCache(ReTubeApp.mediaCache)
             .setUpstreamDataSourceFactory(okFactory)

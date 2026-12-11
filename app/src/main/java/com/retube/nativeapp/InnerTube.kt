@@ -11,10 +11,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
 @Serializable
 data class Track(val id: String, val title: String, val artist: String, val thumb: String, val duration: String = "")
 
+data class StreamResult(val url: String? = null, val userAgent: String? = null, val error: String? = null)
+
 object InnerTube {
     private val json = Json { ignoreUnknownKeys = true }
     private val JSON_MT = "application/json; charset=utf-8".toMediaType()
     private val YTM_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    @Volatile private var visitorData: String = ""
 
     private fun webRemixCtx() = buildJsonObject {
         put("client", buildJsonObject {
@@ -22,30 +25,52 @@ object InnerTube {
             put("clientVersion", "1.20241201.01.00")
             put("hl", "en")
             put("gl", "US")
+            if (visitorData.isNotBlank()) put("visitorData", visitorData)
         })
     }
 
-    private suspend fun postJson(url: String, body: JsonObject, ua: String = YTM_UA): JsonObject? = withContext(Dispatchers.IO) {
+    private suspend fun postJson(
+        url: String, body: JsonObject, ua: String = YTM_UA,
+        origin: String = "https://music.youtube.com",
+        clientNameId: String? = null, clientVersion: String? = null
+    ): Pair<JsonObject?, String?> = withContext(Dispatchers.IO) {
         try {
-            val req = Request.Builder()
-                .url(url)
+            val rb = Request.Builder().url(url)
                 .header("User-Agent", ua)
-                .header("Origin", "https://music.youtube.com")
-                .header("Referer", "https://music.youtube.com/")
+                .header("Origin", origin)
+                .header("Referer", "$origin/")
                 .post(body.toString().toRequestBody(JSON_MT))
-                .build()
-            ReTubeApp.http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext null
-                val txt = resp.body?.string() ?: return@withContext null
-                json.parseToJsonElement(txt) as? JsonObject
+            if (clientNameId != null) rb.header("X-YouTube-Client-Name", clientNameId)
+            if (clientVersion != null) rb.header("X-YouTube-Client-Version", clientVersion)
+            if (visitorData.isNotBlank()) rb.header("X-Goog-Visitor-Id", visitorData)
+            ReTubeApp.http.newCall(rb.build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null to "HTTP ${resp.code}"
+                val txt = resp.body?.string() ?: return@withContext null to "Empty body"
+                val obj = json.parseToJsonElement(txt) as? JsonObject ?: return@withContext null to "Invalid JSON"
+                val vd = ((obj["responseContext"] as? JsonObject)?.get("visitorData") as? JsonPrimitive)?.contentOrNull
+                if (!vd.isNullOrBlank()) visitorData = vd
+                obj to null
             }
-        } catch (_: Exception) { null }
+        } catch (e: Exception) { null to (e.message ?: "Network error") }
+    }
+
+    private suspend fun ensureVisitorData() {
+        if (visitorData.isNotBlank()) return
+        val body = buildJsonObject {
+            put("context", buildJsonObject {
+                put("client", buildJsonObject {
+                    put("clientName", "WEB"); put("clientVersion", "2.20260114.00.00")
+                    put("hl", "en"); put("gl", "US")
+                })
+            })
+        }
+        postJson("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false", body, YTM_UA, "https://www.youtube.com", "1", "2.20260114.00.00")
     }
 
     suspend fun fetchHome(): List<Track> {
         val body = buildJsonObject { put("context", webRemixCtx()); put("browseId", "FEmusic_home") }
-        val root = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body) ?: return emptyList()
-        return extractTracks(root).distinctBy { it.id }.take(40)
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        return if (root == null) emptyList() else extractTracks(root).distinctBy { it.id }.take(40)
     }
 
     suspend fun searchMusic(query: String): List<Track> {
@@ -53,8 +78,8 @@ object InnerTube {
             put("context", webRemixCtx()); put("query", query)
             put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
         }
-        val root = postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", body) ?: return emptyList()
-        return extractTracks(root).distinctBy { it.id }.take(30)
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        return if (root == null) emptyList() else extractTracks(root).distinctBy { it.id }.take(30)
     }
 
     suspend fun fetchRadio(videoId: String): List<Track> {
@@ -62,38 +87,78 @@ object InnerTube {
             put("context", webRemixCtx()); put("videoId", videoId)
             put("playlistId", "RDAMVM$videoId"); put("isAudioOnly", true)
         }
-        val root = postJson("https://music.youtube.com/youtubei/v1/next?prettyPrint=false", body) ?: return emptyList()
-        return extractTracks(root).filter { it.id != videoId }.distinctBy { it.id }.take(20)
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/next?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        return if (root == null) emptyList() else extractTracks(root).filter { it.id != videoId }.distinctBy { it.id }.take(20)
     }
 
-    suspend fun resolveAudioUrl(videoId: String): String? {
+    private data class PlayerClient(val label: String, val id: String, val version: String, val ua: String, val clientObj: JsonObject)
+
+    suspend fun resolveAudioUrl(videoId: String): StreamResult {
+        ensureVisitorData()
         val clients = listOf(
-            buildJsonObject {
-                put("clientName", "ANDROID_VR"); put("clientVersion", "1.60.19"); put("androidSdkVersion", 32)
-                put("deviceMake", "Oculus"); put("deviceModel", "Quest 3"); put("osName", "Android"); put("osVersion", "12L")
-                put("hl", "en"); put("gl", "US")
-            } to "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip",
-            buildJsonObject {
-                put("clientName", "IOS"); put("clientVersion", "19.45.4"); put("deviceMake", "Apple")
-                put("deviceModel", "iPhone16,2"); put("osName", "iPhone"); put("osVersion", "18.1.0.22B83")
-                put("hl", "en"); put("gl", "US")
-            } to "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)"
+            PlayerClient(
+                "VISIONOS", "101", "0.1",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                buildJsonObject {
+                    put("clientName", "VISIONOS"); put("clientVersion", "0.1")
+                    put("deviceMake", "Apple"); put("deviceModel", "RealityDevice14,1")
+                    put("osName", "visionOS"); put("osVersion", "26.0")
+                    put("hl", "en"); put("gl", "US")
+                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                }
+            ),
+            PlayerClient(
+                "ANDROID_VR", "28", "1.65.10",
+                "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                buildJsonObject {
+                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.65.10")
+                    put("androidSdkVersion", 32); put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
+                    put("osName", "Android"); put("osVersion", "12L")
+                    put("hl", "en"); put("gl", "US")
+                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                }
+            ),
+            PlayerClient(
+                "ANDROID_VR_PICO", "28", "1.73.21",
+                "com.google.android.apps.youtube.vr.oculus/1.73.21 (Linux; U; Android 10; A8110) gzip",
+                buildJsonObject {
+                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.73.21")
+                    put("androidSdkVersion", 29); put("deviceMake", "Pico"); put("deviceModel", "A8110")
+                    put("osName", "Android"); put("osVersion", "10")
+                    put("hl", "en"); put("gl", "US")
+                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                }
+            )
         )
-        for ((client, ua) in clients) {
+        val errors = mutableListOf<String>()
+        for (c in clients) {
             val body = buildJsonObject {
                 put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true)
-                put("context", buildJsonObject { put("client", client) })
+                put("context", buildJsonObject { put("client", c.clientObj) })
             }
-            val root = postJson("https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false", body, ua) ?: continue
-            val formats = (root["streamingData"] as? JsonObject)?.get("adaptiveFormats") as? JsonArray ?: continue
-            val best = formats.mapNotNull { it as? JsonObject }
+            val (root, err) = postJson(
+                "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                body, c.ua, "https://www.youtube.com", c.id, c.version
+            )
+            if (root == null) { errors.add("${c.label}:$err"); continue }
+            val ps = root["playabilityStatus"] as? JsonObject
+            val status = (ps?.get("status") as? JsonPrimitive)?.contentOrNull ?: "UNKNOWN"
+            val sd = root["streamingData"] as? JsonObject
+            val allFormats = buildList {
+                (sd?.get("adaptiveFormats") as? JsonArray)?.forEach { (it as? JsonObject)?.let(::add) }
+                (sd?.get("formats") as? JsonArray)?.forEach { (it as? JsonObject)?.let(::add) }
+            }
+            val bestAudio = allFormats
                 .filter { ((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").startsWith("audio/") }
                 .filter { !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
                 .maxByOrNull { (it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0 }
-            val url = (best?.get("url") as? JsonPrimitive)?.contentOrNull
-            if (!url.isNullOrBlank()) return url
+                ?: allFormats.firstOrNull { !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
+            val url = (bestAudio?.get("url") as? JsonPrimitive)?.contentOrNull
+            if (!url.isNullOrBlank()) return StreamResult(url = url, userAgent = c.ua)
+            val reason = (ps?.get("reason") as? JsonPrimitive)?.contentOrNull ?: "no direct url"
+            errors.add("${c.label}:$status($reason)")
         }
-        return null
+        return StreamResult(error = errors.joinToString(" | "))
     }
 
     private fun extractTracks(el: JsonElement, out: MutableList<Track> = mutableListOf()): List<Track> {
