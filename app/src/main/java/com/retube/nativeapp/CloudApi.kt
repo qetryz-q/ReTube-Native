@@ -64,6 +64,23 @@ object CloudApi {
         } catch (_: Exception) { null }
     }
 
+    suspend fun rawCall(method: String, path: String, token: String?, bodyStr: String? = null): Pair<Int, String> = withContext(Dispatchers.IO) {
+        try {
+            val rb = Request.Builder().url("$BASE$path")
+            if (!token.isNullOrBlank()) rb.header("Authorization", "Bearer $token")
+            val reqBody = (bodyStr ?: "{}").toRequestBody(JSON_MT)
+            when (method) {
+                "POST" -> rb.post(reqBody)
+                "PUT" -> rb.put(reqBody)
+                "DELETE" -> rb.delete()
+                else -> rb.get()
+            }
+            ReTubeApp.http.newCall(rb.build()).execute().use { resp ->
+                resp.code to (resp.body?.string() ?: "{}")
+            }
+        } catch (e: Exception) { 500 to """{"error":"${e.message ?: "Network error"}"}""" }
+    }
+
     suspend fun authSync(name: String, handle: String, avatarUrl: String): Pair<String?, CloudProfile?> {
         val body = buildJsonObject {
             put("google_uid", computeGoogleUid(name, handle))

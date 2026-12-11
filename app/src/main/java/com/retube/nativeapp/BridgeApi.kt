@@ -1,0 +1,247 @@
+package com.retube.nativeapp
+
+import android.content.Context
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.*
+import java.net.URLEncoder
+
+class BridgeApi(private val ctx: Context) {
+    private val prefs = ctx.getSharedPreferences("retube_native", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
+    @Volatile private var homeCache: Pair<Long, String>? = null
+    @Volatile private var googleAcc: Triple<String, String, String>? = null
+
+    init { InnerTube.authCookie = prefs.getString("google_cookie", "") ?: "" }
+
+    private fun cloudToken(): String = prefs.getString("cloud_token", "") ?: ""
+
+    fun saveCookie(cookie: String) {
+        InnerTube.authCookie = cookie
+        prefs.edit().putString("google_cookie", cookie).apply()
+        googleAcc = null; homeCache = null
+    }
+
+    private suspend fun ensureCloudToken(): String {
+        val tok = cloudToken()
+        if (tok.isNotBlank()) return tok
+        if (InnerTube.authCookie.isBlank()) return ""
+        val acc = googleAcc ?: InnerTube.fetchGoogleAccount()?.also { googleAcc = it } ?: return ""
+        val (newTok, _) = CloudApi.authSync(acc.first, acc.second, acc.third)
+        if (!newTok.isNullOrBlank()) {
+            prefs.edit().putString("cloud_token", newTok).apply()
+            return newTok
+        }
+        return ""
+    }
+
+    private fun trackJson(t: Track) = buildJsonObject {
+        put("videoId", t.id); put("title", t.title)
+        put("artists", buildJsonArray { add(buildJsonObject { put("name", t.artist) }) })
+        put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", t.thumb) }) })
+        put("duration", t.duration); put("resultType", "song")
+    }
+
+    private fun loadTracks(key: String): List<Track> = try {
+        prefs.getString(key, null)?.let { json.decodeFromString<List<Track>>(it) } ?: emptyList()
+    } catch (_: Exception) { emptyList() }
+
+    private fun saveTracks(key: String, list: List<Track>) = prefs.edit().putString(key, json.encodeToString(list)).apply()
+
+    suspend fun dispatch(method: String, path: String, q: Map<String, String>, bodyStr: String): Pair<Int, String> {
+        val body = runCatching { json.parseToJsonElement(bodyStr) as? JsonObject }.getOrNull()
+        return when {
+            path == "/api/status" -> {
+                val auth = InnerTube.authCookie.isNotBlank()
+                if (auth && googleAcc == null) googleAcc = InnerTube.fetchGoogleAccount()
+                val tok = ensureCloudToken()
+                val acc = googleAcc
+                val hist = loadTracks("history_tracks")
+                val out = buildJsonObject {
+                    put("authenticated", auth)
+                    put("account", buildJsonObject {
+                        put("accountName", acc?.first ?: "Guest")
+                        put("channelHandle", acc?.second ?: "@local")
+                        put("accountPhotoUrl", acc?.third ?: "")
+                    })
+                    put("plays_count", prefs.getInt("plays_count", 0))
+                    put("offline_count", 0)
+                    put("history", buildJsonArray { hist.take(30).forEach { add(trackJson(it)) } })
+                    put("cloud", buildJsonObject { put("ready", tok.isNotBlank()); put("connected", tok.isNotBlank()) })
+                }
+                200 to out.toString()
+            }
+            path == "/api/home" -> {
+                val fresh = q["fresh"] == "1"
+                val now = System.currentTimeMillis()
+                val cached = homeCache
+                if (!fresh && cached != null && now - cached.first < 240_000L) return 200 to cached.second
+                val tracks = InnerTube.fetchHome()
+                val arr = buildJsonArray {
+                    add(buildJsonObject {
+                        put("title", "Quick picks")
+                        put("contents", buildJsonArray { tracks.forEach { add(trackJson(it)) } })
+                    })
+                }.toString()
+                if (tracks.isNotEmpty()) homeCache = now to arr
+                200 to arr
+            }
+            path == "/api/search" -> {
+                val query = q["q"] ?: ""
+                val list = if (query.isBlank()) emptyList() else InnerTube.searchMusic(query)
+                200 to buildJsonArray { list.forEach { add(trackJson(it)) } }.toString()
+            }
+            path == "/api/liked" -> {
+                val yt = InnerTube.fetchLikedSongs()
+                val local = loadTracks("liked_tracks")
+                val merged = (yt + local).distinctBy { it.id }
+                if (yt.isNotEmpty()) saveTracks("liked_tracks", merged)
+                200 to buildJsonArray { merged.forEach { add(trackJson(it)) } }.toString()
+            }
+            path == "/api/playlists" -> {
+                val pls = InnerTube.fetchLibraryPlaylists()
+                200 to buildJsonArray {
+                    pls.forEach { p ->
+                        add(buildJsonObject {
+                            put("playlistId", p.id); put("title", p.title); put("count", p.subtitle)
+                            put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", p.thumb) }) })
+                        })
+                    }
+                }.toString()
+            }
+            path.startsWith("/api/playlist/") -> {
+                val pid = path.removePrefix("/api/playlist/")
+                val tracks = InnerTube.fetchPlaylistTracks(pid)
+                200 to buildJsonObject {
+                    put("title", "Playlist"); put("tracks", buildJsonArray { tracks.forEach { add(trackJson(it)) } })
+                }.toString()
+            }
+            path.startsWith("/api/radio/") -> {
+                val vid = path.removePrefix("/api/radio/")
+                val tracks = InnerTube.fetchRadio(vid)
+                200 to buildJsonArray { tracks.forEach { add(trackJson(it)) } }.toString()
+            }
+            path == "/api/wave/next" -> {
+                val mood = (body?.get("mood") as? JsonPrimitive)?.contentOrNull ?: "any"
+                val tracks = if (mood != "any" && mood.isNotBlank()) InnerTube.searchMusic("$mood music mix")
+                else {
+                    val seed = loadTracks("liked_tracks").randomOrNull() ?: InnerTube.fetchHome().randomOrNull()
+                    if (seed != null) InnerTube.fetchRadio(seed.id) else emptyList()
+                }
+                200 to buildJsonObject { put("tracks", buildJsonArray { tracks.forEach { add(trackJson(it)) } }) }.toString()
+            }
+            path == "/api/like" -> {
+                val trObj = (body?.get("track") as? JsonObject) ?: body
+                val vid = (trObj?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: ""
+                if (vid.isNotBlank()) {
+                    val cur = loadTracks("liked_tracks")
+                    val exists = cur.any { it.id == vid }
+                    val upd = if (exists) cur.filterNot { it.id == vid } else {
+                        val t = Track(vid, (trObj?.get("title") as? JsonPrimitive)?.contentOrNull ?: "Track",
+                            (((trObj?.get("artists") as? JsonArray)?.firstOrNull() as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull ?: "",
+                            "https://i.ytimg.com/vi/$vid/hqdefault.jpg")
+                        listOf(t) + cur
+                    }
+                    saveTracks("liked_tracks", upd)
+                }
+                200 to """{"ok":true}"""
+            }
+            path == "/api/history/add" -> {
+                prefs.edit().putInt("plays_count", prefs.getInt("plays_count", 0) + 1).apply()
+                200 to """{"ok":true}"""
+            }
+            path == "/api/profile/me" -> {
+                val tok = ensureCloudToken()
+                if (tok.isBlank()) return 200 to """{"uid":"","code":"","friends":[],"stickers":[]}"""
+                val (code, raw) = CloudApi.rawCall("GET", "/me/full", tok)
+                val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return code to raw
+                val prof = obj["profile"] as? JsonObject
+                val merged = buildJsonObject {
+                    put("uid", obj["uid"] ?: JsonPrimitive(""))
+                    put("code", obj["code"] ?: JsonPrimitive(""))
+                    put("profile", prof ?: buildJsonObject {})
+                    put("friends", obj["friends"] ?: buildJsonArray {})
+                    if (prof != null) {
+                        listOf("tag", "custom_name", "status", "bio", "mood", "theme", "frame", "banner", "stickers", "plays_count").forEach { k ->
+                            prof[k]?.let { put(k, it) }
+                        }
+                        prof["avatar"]?.let { put("custom_avatar", it) }
+                    }
+                }
+                200 to merged.toString()
+            }
+            path == "/api/profile/sync" -> {
+                val tok = ensureCloudToken()
+                if (tok.isBlank()) return 200 to """{"ok":false,"error":"Not logged in"}"""
+                val (code, raw) = CloudApi.rawCall("PUT", "/profile", tok, bodyStr)
+                val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+                val prof = obj?.get("profile") as? JsonObject
+                val uid = (prof?.get("uid") as? JsonPrimitive)?.contentOrNull ?: ""
+                val out = buildJsonObject {
+                    put("ok", code in 200..299); put("code", if (uid.isNotBlank()) "RTM:$uid" else "")
+                    prof?.let { put("profile", it) }
+                    obj?.get("error")?.let { put("error", it) }
+                }
+                code to out.toString()
+            }
+            path == "/api/friends/refresh" -> {
+                val tok = ensureCloudToken()
+                if (tok.isBlank()) 200 to "[]" else CloudApi.rawCall("GET", "/friends", tok)
+            }
+            path == "/api/friends/add" -> {
+                val tok = ensureCloudToken()
+                val codeVal = (body?.get("code") as? JsonPrimitive)?.contentOrNull ?: ""
+                val payload = buildJsonObject { put("tag", codeVal); put("code", codeVal) }.toString()
+                CloudApi.rawCall("POST", "/friends/add", tok, payload)
+            }
+            path == "/api/friends/remove" -> {
+                val tok = ensureCloudToken()
+                val fid = (body?.get("id") as? JsonPrimitive)?.contentOrNull ?: ""
+                CloudApi.rawCall("DELETE", "/friends/$fid", tok)
+            }
+            path == "/api/friends/ack" -> {
+                val tok = ensureCloudToken()
+                val fid = (body?.get("id") as? JsonPrimitive)?.contentOrNull ?: ""
+                CloudApi.rawCall("POST", "/friends/accept", tok, buildJsonObject { put("uid", fid) }.toString())
+            }
+            path == "/api/tag/check" -> {
+                val tag = URLEncoder.encode(q["tag"] ?: "", "UTF-8")
+                CloudApi.rawCall("GET", "/tag/check?tag=$tag", ensureCloudToken())
+            }
+            path.startsWith("/api/reactions") -> {
+                val sub = path.removePrefix("/api")
+                CloudApi.rawCall(method, sub, ensureCloudToken(), if (method == "POST") bodyStr else null)
+            }
+            path == "/api/stickers/list" -> {
+                val files = runCatching { ctx.assets.list("stickers")?.sorted() }.getOrNull() ?: emptyList()
+                val out = buildJsonObject {
+                    put("stickers", buildJsonArray {
+                        files.forEach { fn ->
+                            add(buildJsonObject { put("name", fn.substringBeforeLast('.')); put("url", "/assets/stickers/$fn") })
+                        }
+                    })
+                    put("folder", "assets/stickers")
+                }
+                200 to out.toString()
+            }
+            path == "/api/stickers/resolve_url" -> {
+                val u = (body?.get("url") as? JsonPrimitive)?.contentOrNull?.trim() ?: ""
+                if (u.startsWith("http")) 200 to buildJsonObject { put("ok", true); put("url", u) }.toString()
+                else 400 to """{"ok":false,"error":"Provide direct http(s) URL"}"""
+            }
+            path == "/api/save_cookie_string" -> {
+                val c = (body?.get("cookie") as? JsonPrimitive)?.contentOrNull ?: ""
+                if (c.isNotBlank()) { saveCookie(c); 200 to """{"ok":true}""" } else 400 to """{"ok":false,"error":"Empty cookie"}"""
+            }
+            path == "/api/logout" -> {
+                InnerTube.authCookie = ""; googleAcc = null; homeCache = null
+                prefs.edit().remove("google_cookie").remove("cloud_token").apply()
+                200 to """{"ok":true}"""
+            }
+            path == "/api/bypass/status" -> 200 to """{"active":false,"mode":"native"}"""
+            path == "/api/mytube/status" -> 200 to """{"running":false,"native_milestone2":true}"""
+            path == "/api/offline/list" -> 200 to "[]"
+            path == "/api/check_update" -> 200 to """{"update_available":false,"current":"native-0.4.0"}"""
+            else -> 200 to """{"ok":true}"""
+        }
+    }
+}
