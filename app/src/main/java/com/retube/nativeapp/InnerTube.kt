@@ -83,7 +83,7 @@ object InnerTube {
             if (clientNameId != null) rb.header("X-YouTube-Client-Name", clientNameId)
             if (clientVersion != null) rb.header("X-YouTube-Client-Version", clientVersion)
             if (visitorData.isNotBlank()) rb.header("X-Goog-Visitor-Id", visitorData)
-            if (authCookie.isNotBlank() && origin.contains("youtube.com")) {
+            if (authCookie.isNotBlank() && (clientNameId == "1" || clientNameId == "67")) {
                 rb.header("Cookie", authCookie)
                 rb.header("X-Origin", origin)
                 rb.header("X-Goog-AuthUser", "0")
@@ -128,12 +128,33 @@ object InnerTube {
         return if (root == null) emptyList() else extractTracks(root).distinctBy { it.id }.take(30)
     }
 
+    private suspend fun browseTracksPaged(browseId: String, maxPages: Int = 6): List<Track> {
+        val body = buildJsonObject { put("context", webRemixCtx()); put("browseId", browseId) }
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        if (root == null) return emptyList()
+        val all = mutableListOf<Track>()
+        all.addAll(extractTracks(root))
+        var cont = findContinuation(root)
+        var pages = 1
+        while (!cont.isNullOrBlank() && pages < maxPages) {
+            pages++
+            val enc = java.net.URLEncoder.encode(cont, "UTF-8")
+            val cBody = buildJsonObject { put("context", webRemixCtx()) }
+            val (nextRoot, _) = postJson(
+                "https://music.youtube.com/youtubei/v1/browse?ctoken=$enc&continuation=$enc&type=next&prettyPrint=false",
+                cBody, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00"
+            )
+            if (nextRoot == null) break
+            all.addAll(extractTracks(nextRoot))
+            cont = findContinuation(nextRoot)
+        }
+        return all.distinctBy { it.id }
+    }
+
     suspend fun fetchLikedSongs(): List<Track> {
         if (authCookie.isBlank()) return emptyList()
         for (bid in listOf("FEmusic_liked_videos", "VLLM")) {
-            val body = buildJsonObject { put("context", webRemixCtx()); put("browseId", bid) }
-            val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
-            val list = if (root != null) extractTracks(root).distinctBy { it.id }.take(80) else emptyList()
+            val list = browseTracksPaged(bid, 5)
             if (list.isNotEmpty()) return list
         }
         return emptyList()
@@ -169,9 +190,7 @@ object InnerTube {
 
     suspend fun fetchPlaylistTracks(browseId: String): List<Track> {
         val bid = if (browseId.startsWith("VL") || browseId.startsWith("FE") || browseId.startsWith("MPRE")) browseId else "VL$browseId"
-        val body = buildJsonObject { put("context", webRemixCtx()); put("browseId", bid) }
-        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
-        return if (root == null) emptyList() else extractTracks(root).distinctBy { it.id }.take(100)
+        return browseTracksPaged(bid, 6)
     }
 
     suspend fun fetchRadio(videoId: String): List<Track> {

@@ -191,7 +191,13 @@ class BridgeApi(private val ctx: Context) {
             path == "/api/profile/sync" -> {
                 val tok = ensureCloudToken()
                 if (tok.isBlank()) return 200 to """{"ok":false,"error":"Not logged in"}"""
-                val (code, raw) = CloudApi.rawCall("PUT", "/profile", tok, bodyStr)
+                val fixedBody = if (body != null && body.containsKey("custom_avatar")) {
+                    buildJsonObject {
+                        body.forEach { (k, v) -> put(k, v) }
+                        body["custom_avatar"]?.let { put("avatar_url", it) }
+                    }.toString()
+                } else bodyStr
+                val (code, raw) = CloudApi.rawCall("PUT", "/profile", tok, fixedBody)
                 val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
                 val prof = obj?.get("profile") as? JsonObject
                 val uid = (prof?.get("uid") as? JsonPrimitive)?.contentOrNull ?: ""
@@ -356,7 +362,7 @@ class BridgeApi(private val ctx: Context) {
     suspend fun saveAvatarToCloud(url: String): String? {
         val tok = ensureCloudToken()
         if (tok.isBlank()) return null
-        val (_, raw) = CloudApi.rawCall("PUT", "/profile", tok, buildJsonObject { put("avatar", url) }.toString())
+        val (_, raw) = CloudApi.rawCall("PUT", "/profile", tok, buildJsonObject { put("avatar_url", url) }.toString())
         val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
         return (obj?.get("profile") as? JsonObject)?.toString()
     }
