@@ -10,16 +10,29 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.security.MessageDigest
 
 @Serializable
+data class BannerSticker(
+    val id: String = "", val src: String = "",
+    val x: Float = 50f, val y: Float = 50f,
+    val size: Float = 54f, val rot: Float = 0f, val z: Int = 1
+)
+
+@Serializable
 data class CloudProfile(
-    val uid: String = "", val name: String = "", val customName: String = "",
-    val tag: String = "", val avatarUrl: String = "", val status: String = ""
+    val uid: String = "", val name: String = "", val googleName: String = "",
+    val customName: String = "", val tag: String = "", val handle: String = "",
+    val avatarUrl: String = "", val status: String = "", val bio: String = "",
+    val mood: String = "Chummy", val theme: Int = 0,
+    val frame: String = "aero", val banner: String = "aero",
+    val stickers: List<BannerSticker> = emptyList(), val playsCount: Int = 0
 )
 
 @Serializable
 data class FriendItem(
     val uid: String, val name: String, val tag: String = "", val avatarUrl: String = "",
     val friendshipStatus: String = "accepted", val isIncoming: Boolean = false,
-    val statusText: String = "", val nowPlaying: String = ""
+    val statusText: String = "", val nowPlaying: String = "",
+    val bio: String = "", val mood: String = "", val frame: String = "none",
+    val banner: String = "classic", val stickers: List<BannerSticker> = emptyList()
 )
 
 object CloudApi {
@@ -28,8 +41,7 @@ object CloudApi {
     private val JSON_MT = "application/json; charset=utf-8".toMediaType()
 
     fun computeGoogleUid(name: String, handle: String): String {
-        val ident = "$name|$handle"
-        val digest = MessageDigest.getInstance("SHA-256").digest(ident.toByteArray())
+        val digest = MessageDigest.getInstance("SHA-256").digest("$name|$handle".toByteArray())
         return "rtm_" + digest.joinToString("") { "%02x".format(it) }.take(12)
     }
 
@@ -52,13 +64,12 @@ object CloudApi {
     }
 
     suspend fun authSync(name: String, handle: String, avatarUrl: String): Pair<String?, CloudProfile?> {
-        val guid = computeGoogleUid(name, handle)
         val body = buildJsonObject {
-            put("google_uid", guid); put("name", name)
-            put("google_handle", handle); put("avatar_url", avatarUrl)
+            put("google_uid", computeGoogleUid(name, handle))
+            put("name", name); put("google_handle", handle); put("avatar_url", avatarUrl)
         }
         val res = call("POST", "/auth/sync", null, body) ?: return null to null
-        val token = (res["auth_token"] as? JsonPrimitive)?.contentOrNull
+        val token = str(res, "token").ifBlank { str(res, "auth_token") }.ifBlank { null }
         val prof = (res["profile"] as? JsonObject)?.let(::parseProfile)
         return token to prof
     }
@@ -70,11 +81,29 @@ object CloudApi {
         return prof to friends
     }
 
-    suspend fun updateProfile(token: String, customName: String? = null, tag: String? = null, status: String? = null, nowPlaying: Track? = null): String? {
+    suspend fun updateProfile(
+        token: String, customName: String? = null, tag: String? = null, status: String? = null,
+        bio: String? = null, mood: String? = null, frame: String? = null, banner: String? = null,
+        stickers: List<BannerSticker>? = null, nowPlaying: Track? = null
+    ): String? {
         val body = buildJsonObject {
             customName?.let { put("custom_name", it) }
             tag?.let { put("tag", it) }
             status?.let { put("status", it) }
+            bio?.let { put("bio", it) }
+            mood?.let { put("mood", it) }
+            frame?.let { put("frame", it) }
+            banner?.let { put("banner", it) }
+            stickers?.let { list ->
+                put("stickers", buildJsonArray {
+                    list.forEach { st ->
+                        add(buildJsonObject {
+                            put("id", st.id); put("src", st.src); put("x", st.x); put("y", st.y)
+                            put("size", st.size); put("rot", st.rot); put("z", st.z)
+                        })
+                    }
+                })
+            }
             if (nowPlaying != null) {
                 put("now_playing", buildJsonObject {
                     put("id", nowPlaying.id); put("title", nowPlaying.title)
@@ -84,17 +113,17 @@ object CloudApi {
             }
         }
         val res = call("PUT", "/profile", token, body) ?: return "Network error"
-        return (res["error"] as? JsonPrimitive)?.contentOrNull
+        return str(res, "error").ifBlank { null }
     }
 
     suspend fun addFriend(token: String, tagOrCode: String): String? {
         val res = call("POST", "/friends/add", token, buildJsonObject { put("tag", tagOrCode.trim()) }) ?: return "Network error"
-        return (res["error"] as? JsonPrimitive)?.contentOrNull
+        return str(res, "error").ifBlank { null }
     }
 
     suspend fun acceptFriend(token: String, uid: String): String? {
         val res = call("POST", "/friends/accept", token, buildJsonObject { put("uid", uid) }) ?: return "Network error"
-        return (res["error"] as? JsonPrimitive)?.contentOrNull
+        return str(res, "error").ifBlank { null }
     }
 
     suspend fun removeFriend(token: String, uid: String): Boolean {
@@ -102,32 +131,46 @@ object CloudApi {
         return (res["ok"] as? JsonPrimitive)?.booleanOrNull == true
     }
 
+    private fun str(o: JsonObject?, k: String) = (o?.get(k) as? JsonPrimitive)?.contentOrNull ?: ""
+    private fun flt(o: JsonObject?, k: String, def: Float) = (o?.get(k) as? JsonPrimitive)?.floatOrNull ?: def
+    private fun parseStickers(el: JsonElement?): List<BannerSticker> = (el as? JsonArray)?.mapNotNull { item ->
+        val o = item as? JsonObject ?: return@mapNotNull null
+        val src = str(o, "src"); if (src.isBlank()) return@mapNotNull null
+        BannerSticker(
+            id = str(o, "id").ifBlank { "stk_${src.hashCode()}" }, src = src,
+            x = flt(o, "x", 50f), y = flt(o, "y", 50f),
+            size = flt(o, "size", 54f), rot = flt(o, "rot", 0f),
+            z = (o["z"] as? JsonPrimitive)?.intOrNull ?: 1
+        )
+    } ?: emptyList()
+
     private fun parseProfile(o: JsonObject) = CloudProfile(
-        uid = (o["uid"] as? JsonPrimitive)?.contentOrNull ?: "",
-        name = (o["name"] as? JsonPrimitive)?.contentOrNull ?: "User",
-        customName = (o["custom_name"] as? JsonPrimitive)?.contentOrNull ?: "",
-        tag = (o["tag"] as? JsonPrimitive)?.contentOrNull ?: "",
-        avatarUrl = (o["avatar_url"] as? JsonPrimitive)?.contentOrNull ?: "",
-        status = (o["status"] as? JsonPrimitive)?.contentOrNull ?: ""
+        uid = str(o, "uid"), name = str(o, "name").ifBlank { "User" },
+        googleName = str(o, "google_name"), customName = str(o, "custom_name"),
+        tag = str(o, "tag"), handle = str(o, "handle"),
+        avatarUrl = str(o, "avatar").ifBlank { str(o, "avatar_url") },
+        status = str(o, "status"), bio = str(o, "bio"),
+        mood = str(o, "mood").ifBlank { "Chummy" },
+        theme = (o["theme"] as? JsonPrimitive)?.intOrNull ?: 0,
+        frame = str(o, "frame").ifBlank { "aero" },
+        banner = str(o, "banner").ifBlank { "aero" },
+        stickers = parseStickers(o["stickers"]),
+        playsCount = (o["plays_count"] as? JsonPrimitive)?.intOrNull ?: 0
     )
 
     private fun parseFriend(o: JsonObject): FriendItem {
-        val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: ""
         val c = o["cached"] as? JsonObject
         val np = c?.get("now_playing") as? JsonObject
-        val npT = (np?.get("title") as? JsonPrimitive)?.contentOrNull ?: ""
-        val npA = (np?.get("artist") as? JsonPrimitive)?.contentOrNull ?: ""
-        val fStatus = (o["friendship_status"] as? JsonPrimitive)?.contentOrNull ?: "accepted"
-        val incoming = (o["pending_incoming"] as? JsonPrimitive)?.booleanOrNull ?: false
+        val npT = str(np, "title"); val npA = str(np, "artist")
         return FriendItem(
-            uid = id,
-            name = (c?.get("name") as? JsonPrimitive)?.contentOrNull ?: "Friend",
-            tag = (c?.get("tag") as? JsonPrimitive)?.contentOrNull ?: "",
-            avatarUrl = (c?.get("avatar") as? JsonPrimitive)?.contentOrNull ?: "",
-            friendshipStatus = fStatus,
-            isIncoming = incoming,
-            statusText = (c?.get("status") as? JsonPrimitive)?.contentOrNull ?: "",
-            nowPlaying = if (npT.isNotBlank()) "$npT — $npA" else ""
+            uid = str(o, "id"), name = str(c, "name").ifBlank { "Friend" },
+            tag = str(c, "tag"), avatarUrl = str(c, "avatar").ifBlank { str(c, "avatar_url") },
+            friendshipStatus = str(o, "friendship_status").ifBlank { "accepted" },
+            isIncoming = (o["pending_incoming"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            statusText = str(c, "status"), nowPlaying = if (npT.isNotBlank()) "$npT — $npA" else "",
+            bio = str(c, "bio"), mood = str(c, "mood"),
+            frame = str(c, "frame").ifBlank { "none" }, banner = str(c, "banner").ifBlank { "classic" },
+            stickers = parseStickers(c?.get("stickers"))
         )
     }
 }

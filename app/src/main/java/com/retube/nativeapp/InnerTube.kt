@@ -14,6 +14,9 @@ data class Track(val id: String, val title: String, val artist: String, val thum
 
 data class StreamResult(val url: String? = null, val userAgent: String? = null, val error: String? = null)
 
+@Serializable
+data class YtPlaylist(val id: String, val title: String, val subtitle: String = "", val thumb: String = "")
+
 object InnerTube {
     private val json = Json { ignoreUnknownKeys = true }
     private val JSON_MT = "application/json; charset=utf-8".toMediaType()
@@ -23,10 +26,13 @@ object InnerTube {
 
     private fun sapisidAuth(cookie: String, origin: String): String? {
         val map = cookie.split(";").mapNotNull { val p = it.trim().split("=", limit = 2); if (p.size == 2) p[0] to p[1] else null }.toMap()
-        val sid = map["__Secure-3PAPISID"] ?: map["SAPISID"] ?: return null
         val ts = System.currentTimeMillis() / 1000
-        val sha = MessageDigest.getInstance("SHA-1").digest("$ts $sid $origin".toByteArray()).joinToString("") { "%02x".format(it) }
-        return "SAPISIDHASH ${ts}_$sha"
+        fun h(v: String) = MessageDigest.getInstance("SHA-1").digest("$ts $v $origin".toByteArray()).joinToString("") { "%02x".format(it) }
+        val parts = mutableListOf<String>()
+        (map["SAPISID"] ?: map["__Secure-3PAPISID"])?.let { parts.add("SAPISIDHASH ${ts}_${h(it)}") }
+        map["__Secure-1PAPISID"]?.let { parts.add("SAPISID1PHASH ${ts}_${h(it)}") }
+        map["__Secure-3PAPISID"]?.let { parts.add("SAPISID3PHASH ${ts}_${h(it)}") }
+        return if (parts.isEmpty()) null else parts.joinToString(" ")
     }
 
     suspend fun fetchGoogleAccount(): Triple<String, String, String>? {
@@ -75,6 +81,7 @@ object InnerTube {
             if (authCookie.isNotBlank() && origin.contains("music.youtube.com")) {
                 rb.header("Cookie", authCookie)
                 rb.header("X-Origin", origin)
+                rb.header("X-Goog-AuthUser", "0")
                 sapisidAuth(authCookie, origin)?.let { rb.header("Authorization", it) }
             }
             ReTubeApp.http.newCall(rb.build()).execute().use { resp ->
@@ -114,6 +121,52 @@ object InnerTube {
         }
         val (root, _) = postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
         return if (root == null) emptyList() else extractTracks(root).distinctBy { it.id }.take(30)
+    }
+
+    suspend fun fetchLikedSongs(): List<Track> {
+        if (authCookie.isBlank()) return emptyList()
+        for (bid in listOf("FEmusic_liked_videos", "VLLM")) {
+            val body = buildJsonObject { put("context", webRemixCtx()); put("browseId", bid) }
+            val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+            val list = if (root != null) extractTracks(root).distinctBy { it.id }.take(80) else emptyList()
+            if (list.isNotEmpty()) return list
+        }
+        return emptyList()
+    }
+
+    suspend fun fetchLibraryPlaylists(): List<YtPlaylist> {
+        if (authCookie.isBlank()) return emptyList()
+        val body = buildJsonObject { put("context", webRemixCtx()); put("browseId", "FEmusic_liked_playlists") }
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        if (root == null) return emptyList()
+        val out = mutableListOf<YtPlaylist>()
+        fun walk(el: JsonElement) {
+            when (el) {
+                is JsonArray -> el.forEach(::walk)
+                is JsonObject -> {
+                    (el["musicTwoRowItemRenderer"] as? JsonObject)?.let { r ->
+                        val bid = (((r["navigationEndpoint"] as? JsonObject)?.get("browseEndpoint") as? JsonObject)?.get("browseId") as? JsonPrimitive)?.contentOrNull
+                        val title = runsText(r["title"] as? JsonObject)
+                        if (!bid.isNullOrBlank() && title.isNotBlank() && (bid.startsWith("VL") || bid.startsWith("FE") || bid.startsWith("MPRE"))) {
+                            val sub = runsText(r["subtitle"] as? JsonObject)
+                            val thumb = bestThumb(((r["thumbnailRenderer"] as? JsonObject)?.get("musicThumbnailRenderer") as? JsonObject)?.get("thumbnail") as? JsonObject)
+                            out.add(YtPlaylist(bid, title, sub, thumb))
+                        }
+                    }
+                    el.values.forEach(::walk)
+                }
+                else -> {}
+            }
+        }
+        walk(root)
+        return out.distinctBy { it.id }
+    }
+
+    suspend fun fetchPlaylistTracks(browseId: String): List<Track> {
+        val bid = if (browseId.startsWith("VL") || browseId.startsWith("FE") || browseId.startsWith("MPRE")) browseId else "VL$browseId"
+        val body = buildJsonObject { put("context", webRemixCtx()); put("browseId", bid) }
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        return if (root == null) emptyList() else extractTracks(root).distinctBy { it.id }.take(100)
     }
 
     suspend fun fetchRadio(videoId: String): List<Track> {
@@ -210,7 +263,9 @@ object InnerTube {
     }
 
     private fun runsText(obj: JsonObject?): String =
-        (obj?.get("runs") as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull }?.joinToString("") ?: ""
+        (obj?.get("runs") as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull }?.joinToString("")
+            ?.ifBlank { (obj["simpleText"] as? JsonPrimitive)?.contentOrNull ?: "" }
+            ?: (obj?.get("simpleText") as? JsonPrimitive)?.contentOrNull ?: ""
 
     private fun bestThumb(obj: JsonObject?): String =
         (((obj?.get("thumbnails") as? JsonArray)?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull ?: ""

@@ -1,17 +1,23 @@
 package com.retube.nativeapp
 
 import android.app.Application
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
+import coil.decode.SvgDecoder
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 @OptIn(UnstableApi::class)
-class ReTubeApp : Application() {
+class ReTubeApp : Application(), ImageLoaderFactory {
     companion object {
         val http: OkHttpClient by lazy {
             OkHttpClient.Builder()
@@ -29,4 +35,12 @@ class ReTubeApp : Application() {
         val evictor = LeastRecentlyUsedCacheEvictor(256L * 1024 * 1024)
         mediaCache = SimpleCache(cacheDir, evictor, StandaloneDatabaseProvider(this))
     }
+
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .okHttpClient(http)
+        .components {
+            if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
+            add(SvgDecoder.Factory())
+        }
+        .build()
 }

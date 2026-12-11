@@ -62,6 +62,12 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     val cloudMsg: StateFlow<String?> = _cloudMsg.asStateFlow()
     private val _waveMood = MutableStateFlow("Any")
     val waveMood: StateFlow<String> = _waveMood.asStateFlow()
+    private val _playlists = MutableStateFlow<List<YtPlaylist>>(emptyList())
+    val playlists: StateFlow<List<YtPlaylist>> = _playlists.asStateFlow()
+    private val _openedPlaylist = MutableStateFlow<Pair<YtPlaylist, List<Track>>?>(null)
+    val openedPlaylist: StateFlow<Pair<YtPlaylist, List<Track>>?> = _openedPlaylist.asStateFlow()
+    private val _isLibraryLoading = MutableStateFlow(false)
+    val isLibraryLoading: StateFlow<Boolean> = _isLibraryLoading.asStateFlow()
 
     init {
         InnerTube.authCookie = prefs.getString("google_cookie", "") ?: ""
@@ -86,6 +92,8 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }, ContextCompat.getMainExecutor(app))
         refreshHome()
         if (_cloudToken.value.isNotBlank()) refreshCloud()
+        else if (InnerTube.authCookie.isNotBlank()) syncGoogleToCloud()
+        if (InnerTube.authCookie.isNotBlank()) refreshLibrary()
         viewModelScope.launch {
             while (true) {
                 controller?.let { c ->
@@ -101,22 +109,48 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     fun onGoogleCookieCaptured(cookie: String) {
         InnerTube.authCookie = cookie
         prefs.edit().putString("google_cookie", cookie).apply()
-        viewModelScope.launch {
-            _cloudMsg.value = "Syncing Google & ReTube Cloud..."
-            val acc = InnerTube.fetchGoogleAccount()
-            if (acc != null) {
-                val (tok, prof) = CloudApi.authSync(acc.first, acc.second, acc.third)
-                if (!tok.isNullOrBlank()) {
-                    _cloudToken.value = tok
-                    prefs.edit().putString("cloud_token", tok).apply()
-                    _profile.value = prof
-                    refreshCloud()
-                    _cloudMsg.value = "Connected as ${acc.first}"
-                } else _cloudMsg.value = "Google OK, Cloud sync failed"
-            } else _cloudMsg.value = "Google connected (feed synced)"
-            refreshHome()
-        }
+        syncGoogleToCloud()
+        refreshHome()
+        refreshLibrary()
     }
+
+    fun syncGoogleToCloud() = viewModelScope.launch {
+        if (InnerTube.authCookie.isBlank()) return@launch
+        _cloudMsg.value = "Syncing Google & ReTube Cloud..."
+        val acc = InnerTube.fetchGoogleAccount()
+        if (acc != null) {
+            val (tok, prof) = CloudApi.authSync(acc.first, acc.second, acc.third)
+            if (!tok.isNullOrBlank()) {
+                _cloudToken.value = tok
+                prefs.edit().putString("cloud_token", tok).apply()
+                _profile.value = prof
+                refreshCloud()
+                _cloudMsg.value = "Connected as ${acc.first}"
+            } else _cloudMsg.value = "Google OK, Cloud sync failed"
+        } else _cloudMsg.value = "Google connected (account info unavailable)"
+    }
+
+    fun refreshLibrary() = viewModelScope.launch {
+        if (InnerTube.authCookie.isBlank()) return@launch
+        _isLibraryLoading.value = true
+        val ytLiked = InnerTube.fetchLikedSongs()
+        if (ytLiked.isNotEmpty()) {
+            val merged = (ytLiked + _likedTracks.value).distinctBy { it.id }
+            _likedTracks.value = merged; saveList("liked_tracks", merged)
+        }
+        val pls = InnerTube.fetchLibraryPlaylists()
+        if (pls.isNotEmpty()) _playlists.value = pls
+        _isLibraryLoading.value = false
+    }
+
+    fun openPlaylist(pl: YtPlaylist) = viewModelScope.launch {
+        _isLibraryLoading.value = true
+        val tracks = InnerTube.fetchPlaylistTracks(pl.id)
+        _openedPlaylist.value = pl to tracks
+        _isLibraryLoading.value = false
+    }
+
+    fun closePlaylist() { _openedPlaylist.value = null }
 
     fun disconnectGoogle() {
         InnerTube.authCookie = ""
@@ -134,9 +168,13 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _friends.value = fr
     }
 
-    fun saveProfileEdits(customName: String, tag: String, status: String) = viewModelScope.launch {
+    fun saveProfileEdits(
+        customName: String, tag: String, status: String,
+        bio: String? = null, mood: String? = null, banner: String? = null,
+        frame: String? = null, stickers: List<BannerSticker>? = null
+    ) = viewModelScope.launch {
         val tok = _cloudToken.value; if (tok.isBlank()) return@launch
-        val err = CloudApi.updateProfile(tok, customName.trim(), tag.trim(), status.trim())
+        val err = CloudApi.updateProfile(tok, customName.trim(), tag.trim(), status.trim(), bio, mood, frame, banner, stickers)
         _cloudMsg.value = err ?: "Profile saved"
         refreshCloud()
     }
