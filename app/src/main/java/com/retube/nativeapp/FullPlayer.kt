@@ -166,7 +166,7 @@ fun FullPlayerDialog(vm: MusicViewModel, onDismiss: () -> Unit) {
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     repeat(10) { i ->
-                                        val h = if (isPlaying) (4 + ((pos / 120 + i * 3) % 8)).dp else 3.dp
+                                        val h = if (isPlaying) (4 + ((pos / 120L + i * 3L) % 8L).toInt()).dp else 3.dp
                                         Box(Modifier.width(4.dp).height(h).background(if (skin.id == "winamp") Color(0xFF66FF66) else Color(0xFF66D9FF)))
                                     }
                                 }
