@@ -75,14 +75,33 @@ class BridgeApi(private val ctx: Context) {
                 val now = System.currentTimeMillis()
                 val cached = homeCache
                 if (!fresh && cached != null && now - cached.first < 240_000L) return 200 to cached.second
-                val tracks = InnerTube.fetchHome()
+                val shelves = InnerTube.fetchHomeShelves()
+                LocalBridgeServer.log("GET /api/home -> ${shelves.size} shelves")
                 val arr = buildJsonArray {
-                    add(buildJsonObject {
-                        put("title", "Quick picks")
-                        put("contents", buildJsonArray { tracks.forEach { add(trackJson(it)) } })
-                    })
+                    shelves.forEach { sh ->
+                        add(buildJsonObject {
+                            put("title", sh.title)
+                            put("contents", buildJsonArray {
+                                sh.items.forEach { it ->
+                                    add(buildJsonObject {
+                                        put("title", it.title)
+                                        put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", it.thumb) }) })
+                                        if (!it.videoId.isNullOrBlank()) {
+                                            put("videoId", it.videoId)
+                                            put("artists", buildJsonArray { add(buildJsonObject { put("name", it.subtitle.ifBlank { "YouTube Music" }) }) })
+                                            put("resultType", "song")
+                                        } else {
+                                            it.playlistId?.let { pid -> put("playlistId", pid) }
+                                            it.browseId?.let { bid -> put("browseId", bid) }
+                                            put("description", it.subtitle)
+                                        }
+                                    })
+                                }
+                            })
+                        })
+                    }
                 }.toString()
-                if (tracks.isNotEmpty()) homeCache = now to arr
+                if (shelves.isNotEmpty()) homeCache = now to arr
                 200 to arr
             }
             path == "/api/search" -> {
@@ -185,7 +204,16 @@ class BridgeApi(private val ctx: Context) {
             }
             path == "/api/friends/refresh" -> {
                 val tok = ensureCloudToken()
-                if (tok.isBlank()) 200 to "[]" else CloudApi.rawCall("GET", "/friends", tok)
+                if (tok.isBlank()) {
+                    LocalBridgeServer.log("GET /api/friends/refresh -> no cloud token")
+                    200 to "[]"
+                } else {
+                    val (code, raw) = CloudApi.rawCall("GET", "/friends", tok)
+                    val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+                    val arr = obj?.get("friends") as? JsonArray
+                    LocalBridgeServer.log("GET /api/friends/refresh -> HTTP $code, count=${arr?.size ?: -1}")
+                    200 to (arr?.toString() ?: "[]")
+                }
             }
             path == "/api/friends/add" -> {
                 val tok = ensureCloudToken()

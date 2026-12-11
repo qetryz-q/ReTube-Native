@@ -20,6 +20,16 @@ object LocalBridgeServer {
     private val pool = Executors.newCachedThreadPool()
     private val streamCache = ConcurrentHashMap<String, Triple<String, String, Long>>()
     private lateinit var api: BridgeApi
+    private val logBuf = java.util.concurrent.ConcurrentLinkedDeque<String>()
+
+    fun log(msg: String) {
+        val ts = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        logBuf.addLast("[$ts] $msg")
+        while (logBuf.size > 500) logBuf.pollFirst()
+    }
+
+    fun dumpLogs(): String = if (logBuf.isEmpty()) "ReTube Native log is empty." else logBuf.joinToString("\n")
+
 
     @Synchronized
     fun ensureStarted(ctx: Context): Int {
@@ -79,6 +89,11 @@ object LocalBridgeServer {
                     sendJson(out, 200, """{"ok":true}""")
                 }
                 path == "/api/img_proxy" -> serveImgProxy(out, query["url"] ?: "")
+                path == "/api/debug/log" -> {
+                    val data = dumpLogs().toByteArray(Charsets.UTF_8)
+                    val hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename=\"retube_native_debug.log\"\r\nContent-Length: ${data.size}\r\nConnection: close\r\n\r\n"
+                    out.write(hdr.toByteArray(Charsets.UTF_8)); out.write(data); out.flush()
+                }
                 path.startsWith("/api/") -> {
                     val (code, json) = runBlocking { api.dispatch(method, path, query, bodyStr) }
                     sendJson(out, code, json)

@@ -16,6 +16,8 @@ data class StreamResult(val url: String? = null, val userAgent: String? = null, 
 
 @Serializable
 data class YtPlaylist(val id: String, val title: String, val subtitle: String = "", val thumb: String = "")
+data class HomeItem(val title: String, val subtitle: String, val thumb: String, val videoId: String? = null, val playlistId: String? = null, val browseId: String? = null)
+data class HomeShelf(val title: String, val items: List<HomeItem>)
 
 object InnerTube {
     private val json = Json { ignoreUnknownKeys = true }
@@ -312,4 +314,115 @@ object InnerTube {
         val dur = runsText(r["lengthText"] as? JsonObject)
         return Track(vid, title, artist, thumb, dur)
     }
+
+    suspend fun fetchHomeShelves(): List<HomeShelf> {
+        val shelves = mutableListOf<HomeShelf>()
+        val body = buildJsonObject { put("context", webRemixCtx()); put("browseId", "FEmusic_home") }
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        if (root == null) return emptyList()
+        collectShelves(root, shelves)
+        var cont = findContinuation(root)
+        var pages = 0
+        while (!cont.isNullOrBlank() && pages < 2 && shelves.size < 10) {
+            pages++
+            val enc = java.net.URLEncoder.encode(cont, "UTF-8")
+            val cBody = buildJsonObject { put("context", webRemixCtx()) }
+            val (nextRoot, _) = postJson(
+                "https://music.youtube.com/youtubei/v1/browse?ctoken=$enc&continuation=$enc&type=next&prettyPrint=false",
+                cBody, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00"
+            )
+            if (nextRoot == null) break
+            collectShelves(nextRoot, shelves)
+            cont = findContinuation(nextRoot)
+        }
+        return shelves.filter { it.items.isNotEmpty() }
+    }
+
+    private fun findContinuation(el: JsonElement?): String? {
+        when (el) {
+            is JsonObject -> {
+                val ncd = el["nextContinuationData"] as? JsonObject
+                val tok = (ncd?.get("continuation") as? JsonPrimitive)?.contentOrNull
+                if (!tok.isNullOrBlank()) return tok
+                for (v in el.values) findContinuation(v)?.let { return it }
+            }
+            is JsonArray -> for (v in el) findContinuation(v)?.let { return it }
+            else -> {}
+        }
+        return null
+    }
+
+    private fun collectShelves(el: JsonElement, out: MutableList<HomeShelf>) {
+        when (el) {
+            is JsonArray -> el.forEach { collectShelves(it, out) }
+            is JsonObject -> {
+                val carousel = el["musicCarouselShelfRenderer"] as? JsonObject
+                if (carousel != null) {
+                    val hdr = (carousel["header"] as? JsonObject)?.get("musicCarouselShelfBasicHeaderRenderer") as? JsonObject
+                    val title = runsText(hdr?.get("title") as? JsonObject).ifBlank { "Recommended" }
+                    val items = parseShelfContents(carousel["contents"] as? JsonArray)
+                    if (items.isNotEmpty()) out.add(HomeShelf(title, items))
+                    return
+                }
+                val shelf = el["musicShelfRenderer"] as? JsonObject
+                if (shelf != null) {
+                    val title = runsText(shelf["title"] as? JsonObject).ifBlank { "Quick picks" }
+                    val items = parseShelfContents(shelf["contents"] as? JsonArray)
+                    if (items.isNotEmpty()) out.add(HomeShelf(title, items))
+                    return
+                }
+                el.values.forEach { collectShelves(it, out) }
+            }
+            else -> {}
+        }
+    }
+
+    private fun parseShelfContents(arr: JsonArray?): List<HomeItem> {
+        if (arr == null) return emptyList()
+        val out = mutableListOf<HomeItem>()
+        for (item in arr) {
+            val obj = item as? JsonObject ?: continue
+            (obj["musicResponsiveListItemRenderer"] as? JsonObject)?.let { r ->
+                parseResponsive(r)?.let { t ->
+                    out.add(HomeItem(t.title, t.artist, t.thumb, videoId = t.id))
+                }
+            }
+            (obj["musicTwoRowItemRenderer"] as? JsonObject)?.let { r ->
+                val title = runsText(r["title"] as? JsonObject)
+                if (title.isBlank()) return@let
+                val sub = runsText(r["subtitle"] as? JsonObject)
+                val thumb = bestThumb(((r["thumbnailRenderer"] as? JsonObject)?.get("musicThumbnailRenderer") as? JsonObject)?.get("thumbnail") as? JsonObject)
+                val nav = r["navigationEndpoint"] as? JsonObject
+                val watchVid = ((nav?.get("watchEndpoint") as? JsonObject)?.get("videoId") as? JsonPrimitive)?.contentOrNull
+                val watchPl = ((nav?.get("watchPlaylistEndpoint") as? JsonObject)?.get("playlistId") as? JsonPrimitive)?.contentOrNull
+                val browseId = ((nav?.get("browseEndpoint") as? JsonObject)?.get("browseId") as? JsonPrimitive)?.contentOrNull
+                val overlayPl = findPlaylistId(r["thumbnailOverlay"])
+                when {
+                    !watchVid.isNullOrBlank() && browseId.isNullOrBlank() ->
+                        out.add(HomeItem(title, sub.split("•").firstOrNull()?.trim().orEmpty(), thumb.ifBlank { "https://i.ytimg.com/vi/$watchVid/hqdefault.jpg" }, videoId = watchVid))
+                    !watchPl.isNullOrBlank() ->
+                        out.add(HomeItem(title, sub, thumb, playlistId = watchPl))
+                    !browseId.isNullOrBlank() -> {
+                        val pid = if (browseId.startsWith("VL")) browseId.removePrefix("VL") else overlayPl
+                        if (!browseId.startsWith("UC")) out.add(HomeItem(title, sub, thumb, playlistId = pid, browseId = browseId))
+                    }
+                    !overlayPl.isNullOrBlank() ->
+                        out.add(HomeItem(title, sub, thumb, playlistId = overlayPl))
+                }
+            }
+        }
+        return out
+    }
+
+    private fun findPlaylistId(el: JsonElement?): String? {
+        if (el is JsonObject) {
+            val v = (el["playlistId"] as? JsonPrimitive)?.contentOrNull
+            if (!v.isNullOrBlank()) return v
+            for (c in el.values) findPlaylistId(c)?.let { return it }
+        } else if (el is JsonArray) {
+            for (c in el) findPlaylistId(c)?.let { return it }
+        }
+        return null
+    }
+
 }
