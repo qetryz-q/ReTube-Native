@@ -282,7 +282,36 @@ class BridgeApi(private val ctx: Context) {
                 200 to """{"ok":true}"""
             }
             path == "/api/bypass/status" -> 200 to """{"active":false,"mode":"native"}"""
-            path == "/api/mytube/status" -> 200 to """{"running":false,"native_milestone2":true}"""
+            path == "/api/mytube/status" -> 200 to """{"running":true,"native":true}"""
+            path == "/api/video/home" || path == "/api/video/search" -> {
+                val list = InnerTube.fetchVideoFeed(if (path.endsWith("/search")) q["q"] else null)
+                200 to buildJsonArray {
+                    list.forEach { v ->
+                        add(buildJsonObject {
+                            put("id", v.id); put("title", v.title); put("author", v.author)
+                            put("views", v.views); put("duration", v.duration); put("thumb", v.thumb)
+                        })
+                    }
+                }.toString()
+            }
+            path == "/api/playlists/create" -> {
+                val title = (body?.get("title") as? JsonPrimitive)?.contentOrNull?.trim() ?: ""
+                if (title.isBlank()) 400 to """{"ok":false,"error":"Empty title"}"""
+                else {
+                    val ok = InnerTube.createPlaylist(title)
+                    200 to if (ok) """{"ok":true}""" else """{"ok":false,"error":"Failed to create playlist"}"""
+                }
+            }
+            path == "/api/playlists/add_track" -> {
+                val pid = (body?.get("playlistId") as? JsonPrimitive)?.contentOrNull ?: ""
+                val trObj = body?.get("track") as? JsonObject
+                val vid = (trObj?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: (body?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: ""
+                if (pid.isBlank() || vid.isBlank()) 400 to """{"ok":false,"error":"Missing playlistId or videoId"}"""
+                else {
+                    val ok = InnerTube.addTrackToPlaylist(pid, vid)
+                    200 to if (ok) """{"ok":true}""" else """{"ok":false,"error":"Could not add to playlist"}"""
+                }
+            }
             path == "/api/offline/list" -> {
                 val list = OfflineManager.listTracks(ctx)
                 200 to buildJsonArray {

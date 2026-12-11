@@ -1,6 +1,12 @@
 package com.retube.nativeapp
 
 import android.Manifest
+import android.app.AlertDialog
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.ValueCallback
+import android.widget.EditText
+import androidx.activity.result.contract.ActivityResultContracts
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Intent
@@ -47,6 +53,21 @@ class MainActivity : ComponentActivity() {
     private var loginOverlay: LinearLayout? = null
     private var loginWebView: WebView? = null
     private var bridgePort: Int = 0
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val cb = fileChooserCallback
+        fileChooserCallback = null
+        if (cb == null) return@registerForActivityResult
+        val uris = if (res.resultCode == RESULT_OK) {
+            val d = res.data
+            when {
+                d?.clipData != null -> Array(d.clipData!!.itemCount) { i -> d.clipData!!.getItemAt(i).uri }
+                d?.data != null -> arrayOf(d.data!!)
+                else -> null
+            }
+        } else null
+        cb.onReceiveValue(uris)
+    }
 
     private fun isLightColor(c: Int): Boolean {
         val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
@@ -170,6 +191,43 @@ class MainActivity : ComponentActivity() {
                 else runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(vw: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+                    fileChooserCallback?.onReceiveValue(null)
+                    fileChooserCallback = cb
+                    val intent = runCatching { params?.createIntent() }.getOrNull() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                    }
+                    return try {
+                        fileChooserLauncher.launch(Intent.createChooser(intent, "Select file"))
+                        true
+                    } catch (e: Exception) {
+                        fileChooserCallback = null; false
+                    }
+                }
+                override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                    AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("ReTube").setMessage(message ?: "")
+                        .setPositiveButton("OK") { _, _ -> result?.confirm() }
+                        .setOnCancelListener { result?.cancel() }.show()
+                    return true
+                }
+                override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                    AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("ReTube").setMessage(message ?: "")
+                        .setPositiveButton("Yes") { _, _ -> result?.confirm() }
+                        .setNegativeButton("Cancel") { _, _ -> result?.cancel() }
+                        .setOnCancelListener { result?.cancel() }.show()
+                    return true
+                }
+                override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
+                    val input = EditText(this@MainActivity).apply { setText(defaultValue ?: ""); setPadding(36, 24, 36, 24) }
+                    AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("ReTube").setMessage(message ?: "").setView(input)
+                        .setPositiveButton("OK") { _, _ -> result?.confirm(input.text.toString()) }
+                        .setNegativeButton("Cancel") { _, _ -> result?.cancel() }
+                        .setOnCancelListener { result?.cancel() }.show()
+                    return true
+                }
                 override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
                     if (cm != null && cm.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
                         LocalBridgeServer.log("JS ERR: ${cm.message()} (${cm.lineNumber()})")
@@ -277,6 +335,16 @@ class MainActivity : ComponentActivity() {
                   'body .card-banner-roblox .banner-np-bar { background: #F5F7FA !important; color: #111 !important; border: 1px solid #999 !important; border-radius: 2px !important; }',
                   'body .card-banner-myou .badge-pill { background: rgba(255,255,255,0.14) !important; color: #FFE4EE !important; border: 1px solid rgba(247,181,206,0.45) !important; border-radius: 14px !important; }',
                   'body .card-banner-myou .banner-np-bar { background: rgba(24,14,22,0.82) !important; color: #FFE4EE !important; border: 1px solid rgba(247,181,206,0.35) !important; border-radius: 10px !important; }'
+
+                  '.banner-stage > div:not(.banner-stickers-layer) { position: relative !important; z-index: 3 !important; }',
+                  'body .card-banner-aero > div:not(.banner-stickers-layer), body .card-banner-metro > div:not(.banner-stickers-layer), body .card-banner-classic > div:not(.banner-stickers-layer), body .card-banner-roblox > div:not(.banner-stickers-layer), body .card-banner-squiddle > div:not(.banner-stickers-layer) { text-shadow: 0 1px 2px rgba(255,255,255,0.92), 0 0 6px rgba(255,255,255,0.75); }',
+                  'body .card-banner-emo > div:not(.banner-stickers-layer), body .card-banner-fmetro > div:not(.banner-stickers-layer), body .card-banner-myou > div:not(.banner-stickers-layer) { text-shadow: 0 1px 3px rgba(0,0,0,0.92), 0 0 6px rgba(0,0,0,0.75); }',
+                  '#rtPlModal { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.62); display:none; align-items:center; justify-content:center; padding:16px; }',
+                  '#rtPlModal.open { display:flex; }',
+                  '#rtPlCard { width:100%; max-width:380px; max-height:80vh; display:flex; flex-direction:column; background:var(--bg-box); color:var(--text-main); border:2px solid var(--border-box); border-radius:14px; overflow:hidden; box-shadow:0 14px 40px rgba(0,0,0,0.55); }',
+                  '#rtPlHead { padding:12px 14px; font-weight:800; font-size:14px; border-bottom:1px solid var(--border-main); display:flex; justify-content:space-between; align-items:center; background:var(--bg-alt); }',
+                  '#rtPlList { padding:10px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; }',
+                  '.rt-pl-item { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; border:1px solid var(--border-main); background:var(--bg-alt); color:var(--text-main); cursor:pointer; text-align:left; font-family:inherit; font-size:13px; font-weight:700; }'
                 ].join('\n');
                 document.head.appendChild(st);
               }
@@ -309,6 +377,43 @@ class MainActivity : ComponentActivity() {
               }
               syncBars(); setTimeout(syncBars, 350);
               new MutationObserver(syncBars).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+              if (!document.getElementById('rtPlModal')) {
+                var m = document.createElement('div'); m.id = 'rtPlModal';
+                m.onclick = function(e){ if (e.target === m) m.classList.remove('open'); };
+                m.innerHTML = '<div id="rtPlCard"><div id="rtPlHead"><span id="rtPlTitle">Add to Playlist</span><button class="btn-classic" onclick="document.getElementById(\'rtPlModal\').classList.remove(\'open\')">✕</button></div><div id="rtPlList"></div></div>';
+                document.body.appendChild(m);
+              }
+              window.addToPlaylistPrompt = async function(idx){
+                var track = (typeof currentTracks !== 'undefined') ? currentTracks[idx] : null;
+                if (!track) return;
+                if (!window.cachedPlaylists || !cachedPlaylists.length) { if (typeof loadPlaylists === 'function') await loadPlaylists(); }
+                var list = window.cachedPlaylists || [];
+                var modal = document.getElementById('rtPlModal');
+                var box = document.getElementById('rtPlList');
+                document.getElementById('rtPlTitle').textContent = 'Add: ' + (track.title || 'Track').slice(0, 28);
+                if (!list.length) {
+                  box.innerHTML = '<div style="padding:14px;text-align:center;">No playlists yet. Create one in Library first!</div>';
+                } else {
+                  box.innerHTML = list.map(function(pl, i){
+                    var th = (pl.thumbnails && pl.thumbnails.length) ? pl.thumbnails[pl.thumbnails.length-1].url : '';
+                    return '<button class="rt-pl-item" data-i="'+i+'">' +
+                      (th ? '<img src="'+th+'" style="width:36px;height:36px;border-radius:6px;object-fit:cover;">' : '') +
+                      '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+(pl.title||'Playlist').replace(/</g,'&lt;')+'</span></button>';
+                  }).join('');
+                  box.querySelectorAll('.rt-pl-item').forEach(function(btn){
+                    btn.onclick = async function(){
+                      var pl = list[parseInt(btn.getAttribute('data-i'),10)];
+                      btn.disabled = true; btn.style.opacity = '0.6';
+                      try {
+                        var r = await (await fetch('/api/playlists/add_track', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({playlistId: pl.playlistId, track: track}) })).json();
+                        modal.classList.remove('open');
+                        alert(r.ok ? ('Added to "' + pl.title + '"!') : ('Error: ' + (r.error || 'Failed')));
+                      } catch(e){ modal.classList.remove('open'); alert('Error adding track'); }
+                    };
+                  });
+                }
+                modal.classList.add('open');
+              };
             })();
         """.trimIndent()
     }

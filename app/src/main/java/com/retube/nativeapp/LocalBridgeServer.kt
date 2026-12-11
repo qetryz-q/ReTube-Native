@@ -2,7 +2,10 @@ package com.retube.nativeapp
 
 import android.content.Context
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
@@ -19,6 +22,7 @@ object LocalBridgeServer {
     @Volatile private var started = false
     private val pool = Executors.newCachedThreadPool()
     private val streamCache = ConcurrentHashMap<String, Triple<String, String, Long>>()
+    private val videoCache = ConcurrentHashMap<String, Triple<String, String, Long>>()
     private lateinit var api: BridgeApi
     private val logBuf = java.util.concurrent.ConcurrentLinkedDeque<String>()
 
@@ -81,6 +85,9 @@ object LocalBridgeServer {
 
             when {
                 path == "/" || path == "/index.html" -> serveAsset(ctx, out, "index.html", "text/html; charset=utf-8")
+                path == "/video" -> serveAsset(ctx, out, "video.html", "text/html; charset=utf-8")
+                path.startsWith("/api/video/stream/") -> serveVideoStream(out, path.removePrefix("/api/video/stream/"), headers["range"])
+                path == "/api/profile/upload_avatar" || path == "/api/stickers/upload" -> handleImageUpload(out, headers["content-type"] ?: "", bodyBytes)
                 path.startsWith("/assets/") -> serveAsset(ctx, out, path.removePrefix("/assets/"), mimeFor(path))
                 path.startsWith("/api/stream/") -> serveStream(ctx, out, path.removePrefix("/api/stream/"), headers["range"])
                 path.startsWith("/api/prefetch/") -> {
@@ -240,4 +247,120 @@ object LocalBridgeServer {
         "wav" -> "audio/wav"
         else -> "application/octet-stream"
     }
+
+    private fun resolveVideoCached(vid: String): Pair<String, String>? {
+        val now = System.currentTimeMillis()
+        videoCache[vid]?.let { (u, ua, exp) -> if (now < exp) return u to ua }
+        val res = runBlocking { InnerTube.resolveVideoUrl(vid) }
+        val u = res.url ?: return null
+        val ua = res.userAgent ?: "Mozilla/5.0"
+        videoCache[vid] = Triple(u, ua, now + 90L * 60L * 1000L)
+        return u to ua
+    }
+
+    private fun serveVideoStream(out: OutputStream, vid: String, rangeHeader: String?) {
+        val resolved = resolveVideoCached(vid)
+        if (resolved == null) { sendJson(out, 502, """{"error":"Video stream resolve failed"}"""); return }
+        val (url, ua) = resolved
+        val rb = Request.Builder().url(url).header("User-Agent", ua)
+        if (!rangeHeader.isNullOrBlank()) rb.header("Range", rangeHeader)
+        try {
+            ReTubeApp.http.newCall(rb.build()).execute().use { resp ->
+                val status = resp.code
+                val ct = resp.header("Content-Type") ?: "video/mp4"
+                val cl = resp.header("Content-Length")
+                val cr = resp.header("Content-Range")
+                val sb = StringBuilder()
+                sb.append("HTTP/1.1 $status ${if (status == 206) "Partial Content" else "OK"}\r\n")
+                sb.append("Content-Type: $ct\r\nAccept-Ranges: bytes\r\nConnection: close\r\n")
+                if (cl != null) sb.append("Content-Length: $cl\r\n")
+                if (cr != null) sb.append("Content-Range: $cr\r\n")
+                sb.append("\r\n")
+                out.write(sb.toString().toByteArray(Charsets.UTF_8))
+                resp.body?.byteStream()?.use { stream ->
+                    val buf = ByteArray(32768)
+                    while (true) { val n = stream.read(buf); if (n <= 0) break; out.write(buf, 0, n) }
+                }
+                out.flush()
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun handleImageUpload(out: OutputStream, contentType: String, raw: ByteArray) {
+        try {
+            val boundary = Regex("boundary=([^;\\s]+)").find(contentType)?.groupValues?.get(1)?.trim('"')
+                ?: throw Exception("Missing multipart boundary")
+            val sep = "--$boundary".toByteArray(Charsets.ISO_8859_1)
+            val filePart = extractMultipartFile(raw, sep) ?: throw Exception("No file in form-data")
+            val (fileName, fileMime, fileBytes) = filePart
+            val uploaded = uploadToPublicHost(fileName, fileMime, fileBytes)
+                ?: throw Exception("Upload hosts unavailable")
+            log("Image uploaded ($fileName) -> $uploaded")
+            sendJson(out, 200, """{"ok":true,"url":"$uploaded"}""")
+        } catch (e: Exception) {
+            log("Image upload failed: ${e.message}")
+            sendJson(out, 500, """{"ok":false,"error":"${(e.message ?: "Upload failed").replace("\"", "'")}"}""")
+        }
+    }
+
+    private fun indexOfBytes(data: ByteArray, pattern: ByteArray, from: Int): Int {
+        outer@ for (i in from..(data.size - pattern.size)) {
+            for (j in pattern.indices) if (data[i + j] != pattern[j]) continue@outer
+            return i
+        }
+        return -1
+    }
+
+    private fun extractMultipartFile(raw: ByteArray, sep: ByteArray): Triple<String, String, ByteArray>? {
+        val headerEnd = "\r\n\r\n".toByteArray(Charsets.ISO_8859_1)
+        var pos = indexOfBytes(raw, sep, 0)
+        while (pos >= 0) {
+            val partStart = pos + sep.size
+            if (partStart + 2 <= raw.size && raw[partStart] == '-'.code.toByte() && raw[partStart + 1] == '-'.code.toByte()) break
+            val next = indexOfBytes(raw, sep, partStart)
+            if (next < 0) break
+            val hEnd = indexOfBytes(raw, headerEnd, partStart)
+            if (hEnd in partStart until next) {
+                val hdr = String(raw, partStart, hEnd - partStart, Charsets.UTF_8)
+                val fn = Regex("filename=\"([^\"]+)\"").find(hdr)?.groupValues?.get(1)
+                if (!fn.isNullOrBlank()) {
+                    val ct = Regex("Content-Type:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE).find(hdr)?.groupValues?.get(1)?.trim() ?: "image/png"
+                    val bodyStart = hEnd + 4
+                    val bodyEnd = if (next >= 2 && raw[next - 2] == '\r'.code.toByte() && raw[next - 1] == '\n'.code.toByte()) next - 2 else next
+                    return Triple(fn, ct, raw.copyOfRange(bodyStart, bodyEnd))
+                }
+            }
+            pos = next
+        }
+        return null
+    }
+
+    private fun uploadToPublicHost(fileName: String, mime: String, bytes: ByteArray): String? {
+        runCatching {
+            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("reqtype", "fileupload")
+                .addFormDataPart("fileToUpload", fileName, bytes.toRequestBody(mime.toMediaType()))
+                .build()
+            val req = Request.Builder().url("https://catbox.moe/user/api.php").post(body)
+                .header("User-Agent", "Mozilla/5.0").build()
+            ReTubeApp.http.newCall(req).execute().use { r ->
+                val txt = r.body?.string()?.trim() ?: ""
+                if (r.isSuccessful && txt.startsWith("https://")) return txt
+            }
+        }
+        runCatching {
+            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("files[]", fileName, bytes.toRequestBody(mime.toMediaType()))
+                .build()
+            val req = Request.Builder().url("https://uguu.se/upload").post(body)
+                .header("User-Agent", "Mozilla/5.0").build()
+            ReTubeApp.http.newCall(req).execute().use { r ->
+                val txt = r.body?.string() ?: ""
+                val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
+                if (!u.isNullOrBlank()) return u
+            }
+        }
+        return null
+    }
+
 }

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ReTube Video</title>
+<style>
+  :root { --bg:#121218; --card:#1D1D26; --border:#303042; --text:#F2F2F7; --sub:#A4A4B8; --acc:#FF3B5C; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; padding:10px 10px 90px; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  .search-bar { display:flex; gap:6px; margin-bottom:12px; position:sticky; top:0; z-index:10; background:var(--bg); padding:6px 0; }
+  .search-bar input { flex:1; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:9px 12px; font-size:14px; outline:none; }
+  .search-bar button, .act-btn { background:var(--acc); color:#fff; border:none; border-radius:10px; padding:9px 14px; font-weight:700; font-size:13px; cursor:pointer; }
+  .act-btn.sec { background:var(--card); color:var(--text); border:1px solid var(--border); }
+  #playerWrap { display:none; margin-bottom:14px; background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  #vidEl { width:100%; aspect-ratio:16/9; background:#000; display:block; }
+  .p-info { padding:10px 12px; }
+  .p-title { font-weight:700; font-size:14px; margin-bottom:4px; }
+  .p-sub { font-size:12px; color:var(--sub); margin-bottom:8px; }
+  .p-acts { display:flex; gap:6px; flex-wrap:wrap; }
+  .grid { display:grid; grid-template-columns:1fr; gap:10px; }
+  .v-card { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden; cursor:pointer; }
+  .v-thumb-wrap { position:relative; width:100%; aspect-ratio:16/9; background:#000; }
+  .v-thumb { width:100%; height:100%; object-fit:cover; display:block; }
+  .v-dur { position:absolute; right:6px; bottom:6px; background:rgba(0,0,0,0.82); color:#fff; font-size:11px; font-weight:700; padding:2px 6px; border-radius:4px; }
+  .v-meta { padding:9px 10px; }
+  .v-title { font-size:13.5px; font-weight:700; line-height:1.3; margin-bottom:4px; }
+  .v-author { font-size:11.5px; color:var(--sub); }
+  .msg { text-align:center; padding:28px 12px; color:var(--sub); font-size:13px; }
+</style>
+</head>
+<body>
+  <div class="search-bar">
+    <input id="qInp" type="search" placeholder="Search YouTube videos..." onkeydown="if(event.key==='Enter')doSearch()">
+    <button onclick="doSearch()">Search</button>
+    <button class="act-btn sec" onclick="loadHome()">Home</button>
+  </div>
+  <div id="playerWrap">
+    <video id="vidEl" controls playsinline autoplay></video>
+    <div class="p-info">
+      <div class="p-title" id="pTitle"></div>
+      <div class="p-sub" id="pSub"></div>
+      <div class="p-acts">
+        <button class="act-btn" onclick="playInMusic()">&#9835; Listen in Music</button>
+        <button class="act-btn sec" onclick="saveAudio()">&#8595; Save Audio</button>
+        <button class="act-btn sec" onclick="closePlayer()">Close</button>
+      </div>
+    </div>
+  </div>
+  <div id="feed" class="grid"><div class="msg">Loading YouTube videos...</div></div>
+<script>
+  let curVideo = null;
+  function esc(s){ return String(s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function render(list){
+    const box = document.getElementById('feed');
+    if (!Array.isArray(list) || !list.length) { box.innerHTML = '<div class="msg">No videos found. Try searching above.</div>'; return; }
+    box.innerHTML = list.map((v,i) => `
+      <div class="v-card" onclick="openVideo(${i})">
+        <div class="v-thumb-wrap">
+          <img class="v-thumb" src="${esc(v.thumb)}" loading="lazy" alt="">
+          ${v.duration ? `<span class="v-dur">${esc(v.duration)}</span>` : ''}
+        </div>
+        <div class="v-meta">
+          <div class="v-title">${esc(v.title)}</div>
+          <div class="v-author">${esc(v.author)}${v.views ? ' • ' + esc(v.views) : ''}</div>
+        </div>
+      </div>`).join('');
+    window._vids = list;
+  }
+  async function loadHome(){
+    document.getElementById('feed').innerHTML = '<div class="msg">Loading YouTube feed...</div>';
+    try { render(await (await fetch('/api/video/home')).json()); }
+    catch(e){ document.getElementById('feed').innerHTML = '<div class="msg">Failed to load feed.</div>'; }
+  }
+  async function doSearch(){
+    const q = document.getElementById('qInp').value.trim();
+    if (!q) return loadHome();
+    document.getElementById('feed').innerHTML = '<div class="msg">Searching...</div>';
+    try { render(await (await fetch('/api/video/search?q=' + encodeURIComponent(q))).json()); }
+    catch(e){ document.getElementById('feed').innerHTML = '<div class="msg">Search failed.</div>'; }
+  }
+  function openVideo(idx){
+    const v = (window._vids || [])[idx]; if (!v) return;
+    curVideo = v;
+    document.getElementById('playerWrap').style.display = 'block';
+    document.getElementById('pTitle').textContent = v.title;
+    document.getElementById('pSub').textContent = v.author + (v.views ? ' • ' + v.views : '');
+    const el = document.getElementById('vidEl');
+    el.src = '/api/video/stream/' + encodeURIComponent(v.id);
+    el.play().catch(()=>{});
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try { window.parent.postMessage({ type: 'mytube:video_play', video: { videoId: v.id, title: v.title, author: v.author } }, '*'); } catch {}
+  }
+  function closePlayer(){
+    const el = document.getElementById('vidEl'); el.pause(); el.removeAttribute('src'); el.load();
+    document.getElementById('playerWrap').style.display = 'none'; curVideo = null;
+  }
+  function playInMusic(){
+    if (!curVideo) return;
+    const t = { videoId: curVideo.id, title: curVideo.title, artists: [{ name: curVideo.author }], thumbnails: [{ url: curVideo.thumb }] };
+    closePlayer();
+    window.parent.postMessage({ type: 'mytube:play_in_music', track: t }, '*');
+  }
+  function saveAudio(){
+    if (!curVideo) return;
+    const t = { videoId: curVideo.id, title: curVideo.title, artists: [{ name: curVideo.author }], thumbnails: [{ url: curVideo.thumb }] };
+    window.parent.postMessage({ type: 'mytube:save_offline', track: t }, '*');
+  }
+  window.addEventListener('message', e => {
+    if (e.data && e.data.type === 'retube:theme' && e.data.vars) {
+      const v = e.data.vars;
+      if (v.bg) document.documentElement.style.setProperty('--bg', v.bg);
+      if (v.card) document.documentElement.style.setProperty('--card', v.card);
+      if (v.border) document.documentElement.style.setProperty('--border', v.border);
+      if (v.text) document.documentElement.style.setProperty('--text', v.text);
+      if (v.sub) document.documentElement.style.setProperty('--sub', v.sub);
+    }
+  });
+  try { window.parent.postMessage({ type: 'mytube:ready' }, '*'); } catch {}
+  loadHome();
+</script>
+</body>
+</html>

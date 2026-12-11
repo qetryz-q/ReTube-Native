@@ -18,6 +18,7 @@ data class StreamResult(val url: String? = null, val userAgent: String? = null, 
 data class YtPlaylist(val id: String, val title: String, val subtitle: String = "", val thumb: String = "")
 data class HomeItem(val title: String, val subtitle: String, val thumb: String, val videoId: String? = null, val playlistId: String? = null, val browseId: String? = null)
 data class HomeShelf(val title: String, val items: List<HomeItem>)
+data class YtVideo(val id: String, val title: String, val author: String, val views: String, val duration: String, val thumb: String)
 
 object InnerTube {
     private val json = Json { ignoreUnknownKeys = true }
@@ -423,6 +424,104 @@ object InnerTube {
             for (c in el) findPlaylistId(c)?.let { return it }
         }
         return null
+    }
+
+
+    private fun webYtCtx() = buildJsonObject {
+        put("client", buildJsonObject {
+            put("clientName", "WEB"); put("clientVersion", "2.20241201.00.00")
+            put("hl", "en"); put("gl", "US")
+            if (visitorData.isNotBlank()) put("visitorData", visitorData)
+        })
+    }
+
+    suspend fun fetchVideoFeed(query: String? = null): List<YtVideo> {
+        val url = if (query.isNullOrBlank()) "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"
+        else "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
+        val body = buildJsonObject {
+            put("context", webYtCtx())
+            if (query.isNullOrBlank()) put("browseId", "FEwhat_to_watch") else put("query", query)
+        }
+        val (root, _) = postJson(url, body, YTM_UA, "https://www.youtube.com", "1", "2.20241201.00.00")
+        if (root == null) return emptyList()
+        val out = mutableListOf<YtVideo>()
+        extractVideos(root, out)
+        return out.distinctBy { it.id }.take(30)
+    }
+
+    private fun extractVideos(el: JsonElement, out: MutableList<YtVideo>) {
+        when (el) {
+            is JsonArray -> el.forEach { extractVideos(it, out) }
+            is JsonObject -> {
+                (el["videoRenderer"] as? JsonObject)?.let { v ->
+                    val id = (v["videoId"] as? JsonPrimitive)?.contentOrNull ?: return@let
+                    val title = runsText(v["title"] as? JsonObject)
+                    if (title.isBlank()) return@let
+                    val author = runsText(v["ownerText"] as? JsonObject).ifBlank { runsText(v["longBylineText"] as? JsonObject) }
+                    val views = runsText(v["shortViewCountText"] as? JsonObject).ifBlank { runsText(v["viewCountText"] as? JsonObject) }
+                    val dur = runsText(v["lengthText"] as? JsonObject)
+                    val thumb = bestThumb(v["thumbnail"] as? JsonObject).ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" }
+                    out.add(YtVideo(id, title, author.ifBlank { "YouTube" }, views, dur, thumb))
+                }
+                el.values.forEach { extractVideos(it, out) }
+            }
+            else -> {}
+        }
+    }
+
+    suspend fun resolveVideoUrl(videoId: String): StreamResult {
+        ensureVisitorData()
+        val clients = listOf(
+            Triple("ANDROID", "19.29.37", "com.google.android.youtube/19.29.37 (Linux; U; Android 14; en_US) gzip"),
+            Triple("IOS", "19.29.1", "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)")
+        )
+        var lastErr = "No playable video stream"
+        for ((name, ver, ua) in clients) {
+            val body = buildJsonObject {
+                put("videoId", videoId)
+                put("contentCheckOk", true); put("racyCheckOk", true)
+                put("context", buildJsonObject {
+                    put("client", buildJsonObject {
+                        put("clientName", name); put("clientVersion", ver)
+                        put("hl", "en"); put("gl", "US")
+                        if (name == "ANDROID") put("androidSdkVersion", 34)
+                        if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                    })
+                })
+            }
+            val (root, err) = postJson("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, ua, "https://www.youtube.com", if (name == "ANDROID") "3" else "5", ver)
+            if (root == null) { lastErr = err ?: lastErr; continue }
+            val sd = root["streamingData"] as? JsonObject ?: continue
+            val fmts = (sd["formats"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+            val best = fmts.filter { (it["url"] as? JsonPrimitive)?.contentOrNull != null }
+                .sortedByDescending { (it["height"] as? JsonPrimitive)?.intOrNull ?: 0 }
+                .firstOrNull()
+            val direct = (best?.get("url") as? JsonPrimitive)?.contentOrNull
+            if (!direct.isNullOrBlank()) return StreamResult(direct, ua, null)
+            val hls = (sd["hlsManifestUrl"] as? JsonPrimitive)?.contentOrNull
+            if (!hls.isNullOrBlank()) return StreamResult(hls, ua, null)
+        }
+        return StreamResult(null, null, lastErr)
+    }
+
+    suspend fun createPlaylist(title: String): Boolean {
+        val body = buildJsonObject {
+            put("context", webRemixCtx()); put("title", title); put("privacyStatus", "PRIVATE")
+        }
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/playlist/create?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        return root != null && root["playlistId"] != null
+    }
+
+    suspend fun addTrackToPlaylist(playlistId: String, videoId: String): Boolean {
+        val pid = playlistId.removePrefix("VL")
+        val body = buildJsonObject {
+            put("context", webRemixCtx()); put("playlistId", pid)
+            put("actions", buildJsonArray {
+                add(buildJsonObject { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", videoId) })
+            })
+        }
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse/edit_playlist?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        return root != null && (root["status"] as? JsonPrimitive)?.contentOrNull == "STATUS_SUCCEEDED"
     }
 
 }

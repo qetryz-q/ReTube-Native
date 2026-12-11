@@ -8401,7 +8401,7 @@
 <script>
 /* === RETUBE MUSIC <-> VIDEO BRIDGE === */
 (function () {
-  const MYTUBE_URL = window.location.protocol + '//' + window.location.hostname + ':3000';
+  const MYTUBE_URL = window.location.origin + '/video';
   let frameLoaded = false;
   let lastMusicTab = 'home';
   const videoMiniState = { active: false, left: null, top: null, width: 260 };
