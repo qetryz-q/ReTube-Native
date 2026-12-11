@@ -7,6 +7,7 @@ import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.security.MessageDigest
 
 @Serializable
 data class Track(val id: String, val title: String, val artist: String, val thumb: String, val duration: String = "")
@@ -18,6 +19,34 @@ object InnerTube {
     private val JSON_MT = "application/json; charset=utf-8".toMediaType()
     private val YTM_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     @Volatile private var visitorData: String = ""
+    @Volatile var authCookie: String = ""
+
+    private fun sapisidAuth(cookie: String, origin: String): String? {
+        val map = cookie.split(";").mapNotNull { val p = it.trim().split("=", limit = 2); if (p.size == 2) p[0] to p[1] else null }.toMap()
+        val sid = map["__Secure-3PAPISID"] ?: map["SAPISID"] ?: return null
+        val ts = System.currentTimeMillis() / 1000
+        val sha = MessageDigest.getInstance("SHA-1").digest("$ts $sid $origin".toByteArray()).joinToString("") { "%02x".format(it) }
+        return "SAPISIDHASH ${ts}_$sha"
+    }
+
+    suspend fun fetchGoogleAccount(): Triple<String, String, String>? {
+        if (authCookie.isBlank()) return null
+        val body = buildJsonObject { put("context", webRemixCtx()) }
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        if (root == null) return null
+        fun findHeader(el: JsonElement): JsonObject? {
+            if (el is JsonObject) {
+                (el["activeAccountHeaderRenderer"] as? JsonObject)?.let { return it }
+                for (v in el.values) findHeader(v)?.let { return it }
+            } else if (el is JsonArray) for (v in el) findHeader(v)?.let { return it }
+            return null
+        }
+        val h = findHeader(root) ?: return null
+        val name = runsText(h["accountName"] as? JsonObject).ifBlank { "Google User" }
+        val handle = runsText(h["channelHandle"] as? JsonObject)
+        val avatar = bestThumb(h["accountPhoto"] as? JsonObject)
+        return Triple(name, handle, avatar)
+    }
 
     private fun webRemixCtx() = buildJsonObject {
         put("client", buildJsonObject {
@@ -43,6 +72,11 @@ object InnerTube {
             if (clientNameId != null) rb.header("X-YouTube-Client-Name", clientNameId)
             if (clientVersion != null) rb.header("X-YouTube-Client-Version", clientVersion)
             if (visitorData.isNotBlank()) rb.header("X-Goog-Visitor-Id", visitorData)
+            if (authCookie.isNotBlank() && origin.contains("music.youtube.com")) {
+                rb.header("Cookie", authCookie)
+                rb.header("X-Origin", origin)
+                sapisidAuth(authCookie, origin)?.let { rb.header("Authorization", it) }
+            }
             ReTubeApp.http.newCall(rb.build()).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext null to "HTTP ${resp.code}"
                 val txt = resp.body?.string() ?: return@withContext null to "Empty body"
