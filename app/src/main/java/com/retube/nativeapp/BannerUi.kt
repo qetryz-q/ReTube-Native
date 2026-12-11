@@ -142,10 +142,8 @@ fun ProfileBannerCard(
             if (vis.isFmetroSvg) {
                 AsyncImage(model = "file:///android_asset/banners/fmetro.svg", contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
             }
-            if (vis.isRoblox) {
-                Box(Modifier.fillMaxWidth().fillMaxHeight(0.45f).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color(0xFF389E4D), Color(0xFF277838)))))
-            }
-            if (vis.isMetroLeft) Box(Modifier.width((6f * scale).dp).matchParentSize().align(Alignment.CenterStart).background(Color(0xFF76B900)))
+            if (vis.isRoblox) Box(Modifier.matchParentSize()) { Box(Modifier.fillMaxWidth().fillMaxHeight(0.45f).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color(0xFF389E4D), Color(0xFF277838))))) }
+            if (vis.isMetroLeft) Box(Modifier.matchParentSize()) { Box(Modifier.width((6f * scale).dp).fillMaxHeight().align(Alignment.CenterStart).background(Color(0xFF76B900))) }
             if (vis.gloss) Box(Modifier.fillMaxWidth().height((28f * scale).dp).background(Brush.verticalGradient(listOf(Color.White.copy(0.42f), Color.Transparent))))
 
             // LAYER 1 (z=2): Stickers on exact 480px logical stage
@@ -190,7 +188,7 @@ fun ProfileBannerCard(
                             }, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         if (status.isNotBlank()) {
-                            Text(""$status"", color = vis.text, fontStyle = FontStyle.Italic, fontSize = (11.5f * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = (2f * scale).dp))
+                            Text("\"$status\"", color = vis.text, fontStyle = FontStyle.Italic, fontSize = (11.5f * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = (2f * scale).dp))
                         }
                         Row(Modifier.padding(top = (4f * scale).dp), horizontalArrangement = Arrangement.spacedBy((4f * scale).dp), verticalAlignment = Alignment.CenterVertically) {
                             if (mood.isNotBlank()) {

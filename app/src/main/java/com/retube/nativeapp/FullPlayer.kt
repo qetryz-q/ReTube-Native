@@ -146,8 +146,7 @@ fun FullPlayerDialog(vm: MusicViewModel, onDismiss: () -> Unit) {
                             ) { AsyncImage(model = tr.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                         } else {
                             Box(Modifier.fillMaxWidth().height(235.dp).background(skin.bgBox).border(2.dp, skin.border).padding(12.dp), contentAlignment = Alignment.Center) {
-                                Text("Lyrics coming soon for:
-${tr.title} — ${tr.artist}", color = skin.textSub, fontSize = 12.sp)
+                                Text("Lyrics coming soon for: ${tr.title} — ${tr.artist}", color = skin.textSub, fontSize = 12.sp)
                             }
                         }
                         Spacer(Modifier.height(14.dp))
