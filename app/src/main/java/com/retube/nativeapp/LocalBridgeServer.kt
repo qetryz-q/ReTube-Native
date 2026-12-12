@@ -104,7 +104,7 @@ object LocalBridgeServer {
                 path == "/api/profile/upload_avatar" -> handleImageUpload(out, headers["content-type"] ?: "", bodyBytes, isAvatar = true)
                 path == "/api/stickers/upload" -> handleImageUpload(out, headers["content-type"] ?: "", bodyBytes, isAvatar = false)
                 path.startsWith("/assets/") -> serveAsset(ctx, out, path.removePrefix("/assets/"), mimeFor(path))
-                path.startsWith("/api/stream/") -> serveStream(ctx, out, path.removePrefix("/api/stream/"), headers["range"])
+                path.startsWith("/api/stream/") -> serveStream(ctx, out, path.removePrefix("/api/stream/"), headers["range"], method == "HEAD")
                 path.startsWith("/api/prefetch/") -> {
                     val vid = path.removePrefix("/api/prefetch/")
                     pool.execute { resolveCached(vid) }
@@ -135,7 +135,7 @@ object LocalBridgeServer {
         return u to ua
     }
 
-    private fun serveStream(ctx: Context, out: OutputStream, vid: String, rangeHeader: String?) {
+    private fun serveStream(ctx: Context, out: OutputStream, vid: String, rangeHeader: String?, isHead: Boolean = false) {
         OfflineManager.getOfflineFile(ctx, vid)?.let { f ->
             try {
                 val len = f.length()
@@ -172,31 +172,7 @@ object LocalBridgeServer {
         val resolved = resolveCached(vid)
         if (resolved == null) { sendJson(out, 502, """{"error":"Stream resolve failed"}"""); return }
         val (url, ua) = resolved
-        val rb = Request.Builder().url(url).header("User-Agent", ua)
-        if (!rangeHeader.isNullOrBlank()) rb.header("Range", rangeHeader)
-        try {
-            ReTubeApp.http.newCall(rb.build()).execute().use { resp ->
-                val status = resp.code
-                val ct = resp.header("Content-Type") ?: "audio/mp4"
-                val cl = resp.header("Content-Length")
-                val cr = resp.header("Content-Range")
-                val sb = StringBuilder()
-                sb.append("HTTP/1.1 $status ${if (status == 206) "Partial Content" else "OK"}\r\n")
-                sb.append("Content-Type: $ct\r\nAccept-Ranges: bytes\r\nConnection: close\r\n")
-                if (cl != null) sb.append("Content-Length: $cl\r\n")
-                if (cr != null) sb.append("Content-Range: $cr\r\n")
-                sb.append("\r\n")
-                out.write(sb.toString().toByteArray(Charsets.UTF_8))
-                resp.body?.byteStream()?.use { stream ->
-                    val buf = ByteArray(16384)
-                    while (true) {
-                        val n = stream.read(buf); if (n <= 0) break
-                        out.write(buf, 0, n)
-                    }
-                }
-                out.flush()
-            }
-        } catch (_: Exception) {}
+        streamChunkedUrl(out, "aud:$vid", url, ua, "audio/mp4", rangeHeader, isHead, 2L * 1024L * 1024L)
     }
 
     private fun serveImgProxy(out: OutputStream, url: String) {
@@ -312,6 +288,19 @@ object LocalBridgeServer {
         val item = proxyMap[token]
         if (item == null) { sendJson(out, 404, """{"error":"expired"}"""); return }
         val (url, ua, fallbackMime) = item
+        streamChunkedUrl(out, token, url, ua, fallbackMime, rangeHeader, isHead, 4L * 1024L * 1024L)
+    }
+
+    private fun streamChunkedUrl(
+        out: OutputStream,
+        tag: String,
+        url: String,
+        ua: String,
+        fallbackMime: String,
+        rangeHeader: String?,
+        isHead: Boolean,
+        chunkSize: Long
+    ) {
         val clen = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         var start = 0L
         var reqEnd: Long? = null
@@ -324,22 +313,22 @@ object LocalBridgeServer {
         }
         val isGv = url.contains("googlevideo.com/videoplayback", ignoreCase = true)
 
-        fun buildGvChunkReq(from: Long, to: Long): Request {
-            val cleaned = url.replace(Regex("([?&])range=[^&]*&?"), "$1").trimEnd('&', '?')
-            val sep = if (cleaned.contains('?')) "&" else "?"
-            val targetUrl = "${cleaned}${sep}range=${from}-${to}&rn=${proxySeq.incrementAndGet()}&rbuf=0"
-            return Request.Builder().url(targetUrl).header("User-Agent", ua).header("Accept", "*/*").build()
+        fun buildHeaderRangeReq(from: Long, to: Long): Request {
+            return Request.Builder().url(url)
+                .header("User-Agent", ua)
+                .header("Accept", "*/*")
+                .header("Range", "bytes=$from-$to")
+                .build()
         }
 
         if (isGv && clen > 0L && start < clen) {
             val finalEnd = if (reqEnd != null) minOf(reqEnd, clen - 1L) else (clen - 1L)
             val totalToSend = (finalEnd - start + 1L).coerceAtLeast(0L)
-            val chunkSize = 4L * 1024L * 1024L
             try {
                 val firstEnd = minOf(start + chunkSize - 1L, finalEnd)
-                streamHttp.newCall(buildGvChunkReq(start, firstEnd)).execute().use { firstResp ->
+                streamHttp.newCall(buildHeaderRangeReq(start, firstEnd)).execute().use { firstResp ->
                     if (firstResp.code !in 200..299) {
-                        log("vproxy $token chunk0 HTTP ${firstResp.code} (clen=$clen)")
+                        log("stream $tag chunk0 HTTP ${firstResp.code} (clen=$clen)")
                         sendJson(out, firstResp.code, """{"error":"upstream ${firstResp.code}"}""")
                         return
                     }
@@ -370,9 +359,9 @@ object LocalBridgeServer {
                     while (pos <= finalEnd) {
                         val cEnd = minOf(pos + chunkSize - 1L, finalEnd)
                         var got = 0L
-                        streamHttp.newCall(buildGvChunkReq(pos, cEnd)).execute().use { cr ->
+                        streamHttp.newCall(buildHeaderRangeReq(pos, cEnd)).execute().use { cr ->
                             if (cr.code !in 200..299) {
-                                log("vproxy $token chunk@$pos HTTP ${cr.code}")
+                                log("stream $tag chunk@$pos HTTP ${cr.code}")
                                 return
                             }
                             cr.body?.byteStream()?.use { stream ->
@@ -393,7 +382,7 @@ object LocalBridgeServer {
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
                 if (!msg.contains("Broken pipe", true) && !msg.contains("Connection reset", true) && !msg.contains("Socket closed", true)) {
-                    log("vproxy $token stream err: $msg")
+                    log("stream $tag err: $msg")
                 }
                 return
             }
@@ -425,7 +414,7 @@ object LocalBridgeServer {
         } catch (e: Exception) {
             val msg = e.message ?: e.javaClass.simpleName
             if (!msg.contains("Broken pipe", true) && !msg.contains("Connection reset", true)) {
-                log("vproxy $token err: $msg")
+                log("stream $tag fallback err: $msg")
             }
         }
     }

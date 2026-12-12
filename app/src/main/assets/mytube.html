@@ -5109,6 +5109,10 @@
     video.addEventListener('pause', () => { if (!waitingBoth) { setPlayIcon(false); notifyParentWatching(false); if (currentVideoId && video.currentTime >= 5) reportWatchHistory(false); } showControls(); });
 
     video.addEventListener('timeupdate', () => {
+      if (isAdaptive && !video.paused && !userPaused && !waitingBoth && audio.paused && video.readyState >= 3 && audio.readyState >= 2) {
+        if (Math.abs(audio.currentTime - video.currentTime) > 0.6) audio.currentTime = video.currentTime;
+        audio.play().catch(() => {});
+      }
       if (isAdaptive && !video.paused && !audio.paused && !isHolding2x && !waitingBoth && video.readyState >= 3) {
         const diff = video.currentTime - audio.currentTime;
         const base = speeds[speedIdx];
