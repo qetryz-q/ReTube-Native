@@ -392,6 +392,10 @@ class BridgeApi(private val ctx: Context) {
                 val active = OfflineManager.activeJobs("music")
                 200 to buildJsonObject {
                     put("paused", OfflineManager.isPaused)
+                    put("done", OfflineManager.batchDone.get())
+                    put("failed", OfflineManager.batchFailed.get())
+                    put("total", OfflineManager.batchTotal.get())
+                    put("savedVersion", OfflineManager.savedVersion.get())
                     put("jobs", buildJsonArray {
                         active.forEach { j ->
                             add(buildJsonObject {

@@ -233,60 +233,73 @@ object InnerTube {
         return if (root == null) emptyList() else extractTracks(root).filter { it.id != videoId }.distinctBy { it.id }.take(20)
     }
 
-    private data class PlayerClient(val label: String, val id: String, val version: String, val ua: String, val clientObj: JsonObject)
+    private data class PlayerClient(val label: String, val id: String, val version: String, val ua: String, val clientObj: JsonObject, val params: String? = null)
+
+    private fun fullStreamClients(): List<PlayerClient> = listOf(
+        PlayerClient(
+            "ANDROID_2AMB", "3", "20.10.38",
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+            buildJsonObject {
+                put("clientName", "ANDROID"); put("clientVersion", "20.10.38")
+                put("androidSdkVersion", 34); put("osName", "Android"); put("osVersion", "14")
+                put("hl", "en"); put("gl", "US")
+                if (visitorData.isNotBlank()) put("visitorData", visitorData)
+            },
+            params = "2AMB"
+        ),
+        PlayerClient(
+            "IOS_2AMB", "5", "20.10.4",
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
+            buildJsonObject {
+                put("clientName", "IOS"); put("clientVersion", "20.10.4")
+                put("deviceMake", "Apple"); put("deviceModel", "iPhone16,2")
+                put("osName", "iPhone"); put("osVersion", "18.3.1.22D72")
+                put("hl", "en"); put("gl", "US")
+                if (visitorData.isNotBlank()) put("visitorData", visitorData)
+            },
+            params = "2AMB"
+        ),
+        PlayerClient(
+            "ANDROID_SDKLESS", "3", "20.10.38",
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+            buildJsonObject {
+                put("clientName", "ANDROID"); put("clientVersion", "20.10.38")
+                put("osName", "Android"); put("osVersion", "14")
+                put("hl", "en"); put("gl", "US")
+                if (visitorData.isNotBlank()) put("visitorData", visitorData)
+            },
+            params = "CgIQBg=="
+        ),
+        PlayerClient(
+            "ANDROID_VR", "28", "1.65.10",
+            "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            buildJsonObject {
+                put("clientName", "ANDROID_VR"); put("clientVersion", "1.65.10")
+                put("androidSdkVersion", 32); put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
+                put("osName", "Android"); put("osVersion", "12L")
+                put("hl", "en"); put("gl", "US")
+                if (visitorData.isNotBlank()) put("visitorData", visitorData)
+            }
+        )
+    )
+
+    private suspend fun probeStreamTail(url: String, ua: String): Int = withContext(Dispatchers.IO) {
+        val clen = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        val rangeVal = if (clen > 1_200_000L) "bytes=${clen - 4096}-${clen - 1}" else "bytes=0-4095"
+        runCatching {
+            val pr = Request.Builder().url(url).header("User-Agent", ua).header("Range", rangeVal).build()
+            ReTubeApp.http.newCall(pr).execute().use { it.code }
+        }.getOrDefault(0)
+    }
 
     suspend fun resolveAudioUrl(videoId: String, skipClients: Set<String> = emptySet()): StreamResult {
         ensureVisitorData()
-        val clients = listOf(
-            PlayerClient(
-                "ANDROID_VR_171", "28", "1.71.26",
-                "com.google.android.apps.youtube.vr.oculus/1.71.26 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-                buildJsonObject {
-                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.71.26")
-                    put("androidSdkVersion", 32); put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
-                    put("osName", "Android"); put("osVersion", "12L")
-                    put("hl", "en"); put("gl", "US")
-                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
-                }
-            ),
-            PlayerClient(
-                "ANDROID_VR", "28", "1.65.10",
-                "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-                buildJsonObject {
-                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.65.10")
-                    put("androidSdkVersion", 32); put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
-                    put("osName", "Android"); put("osVersion", "12L")
-                    put("hl", "en"); put("gl", "US")
-                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
-                }
-            ),
-            PlayerClient(
-                "IOS", "5", "20.10.4",
-                "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
-                buildJsonObject {
-                    put("clientName", "IOS"); put("clientVersion", "20.10.4")
-                    put("deviceMake", "Apple"); put("deviceModel", "iPhone16,2")
-                    put("osName", "iPhone"); put("osVersion", "18.3.1.22D72")
-                    put("hl", "en"); put("gl", "US")
-                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
-                }
-            ),
-            PlayerClient(
-                "ANDROID_VR_PICO", "28", "1.73.21",
-                "com.google.android.apps.youtube.vr.oculus/1.73.21 (Linux; U; Android 10; A8110) gzip",
-                buildJsonObject {
-                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.73.21")
-                    put("androidSdkVersion", 29); put("deviceMake", "Pico"); put("deviceModel", "A8110")
-                    put("osName", "Android"); put("osVersion", "10")
-                    put("hl", "en"); put("gl", "US")
-                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
-                }
-            )
-        ).filterNot { it.label in skipClients }
+        val clients = fullStreamClients().filterNot { it.label in skipClients }
         val errors = mutableListOf<String>()
         for (c in clients) {
             val body = buildJsonObject {
                 put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true)
+                if (!c.params.isNullOrBlank()) put("params", c.params)
                 put("context", buildJsonObject { put("client", c.clientObj) })
             }
             val (root, err) = postJson(
@@ -315,17 +328,12 @@ object InnerTube {
                     ?.let { (it["url"] as? JsonPrimitive)?.contentOrNull }?.let(::add)
             }.distinct()
             for (url in orderedUrls) {
-                val probeCode = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val pr = Request.Builder().url(url).header("User-Agent", c.ua).header("Range", "bytes=0-65535").build()
-                        ReTubeApp.http.newCall(pr).execute().use { it.code }
-                    }.getOrDefault(0)
-                }
+                val probeCode = probeStreamTail(url, c.ua)
                 if (probeCode in 200..299) {
-                    LocalBridgeServer.log("Audio ${c.label} OK ($videoId, probe=$probeCode)")
+                    LocalBridgeServer.log("Audio ${c.label} OK ($videoId, tail=$probeCode)")
                     return StreamResult(url = url, userAgent = c.ua, error = c.label)
                 }
-                LocalBridgeServer.log("Audio ${c.label} probe HTTP $probeCode ($videoId), trying next")
+                LocalBridgeServer.log("Audio ${c.label} tail-probe HTTP $probeCode ($videoId), trying next")
                 errors.add("${c.label}:HTTP $probeCode")
             }
             if (orderedUrls.isEmpty()) {
@@ -335,7 +343,6 @@ object InnerTube {
         }
         return StreamResult(error = errors.joinToString(" | "))
     }
-
     private fun extractTracks(el: JsonElement, out: MutableList<Track> = mutableListOf()): List<Track> {
         when (el) {
             is JsonArray -> el.forEach { extractTracks(it, out) }
@@ -685,42 +692,11 @@ object InnerTube {
         val now = System.currentTimeMillis()
         videoPbCache[videoId]?.let { (pb, exp) -> if (now < exp) return pb }
         ensureVisitorData()
-        val clients = listOf(
-            PlayerClient(
-                "VISIONOS", "101", "0.1",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
-                buildJsonObject {
-                    put("clientName", "VISIONOS"); put("clientVersion", "0.1")
-                    put("deviceMake", "Apple"); put("deviceModel", "RealityDevice14,1")
-                    put("osName", "visionOS"); put("osVersion", "26.0")
-                    put("hl", "en"); put("gl", "US")
-                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
-                }
-            ),
-            PlayerClient(
-                "ANDROID_VR_PICO", "28", "1.73.21",
-                "com.google.android.apps.youtube.vr.oculus/1.73.21 (Linux; U; Android 10; A8110) gzip",
-                buildJsonObject {
-                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.73.21")
-                    put("androidSdkVersion", 29); put("deviceMake", "Pico"); put("deviceModel", "A8110")
-                    put("osName", "Android"); put("osVersion", "10"); put("hl", "en"); put("gl", "US")
-                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
-                }
-            ),
-            PlayerClient(
-                "ANDROID_VR", "28", "1.65.10",
-                "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-                buildJsonObject {
-                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.65.10")
-                    put("androidSdkVersion", 32); put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
-                    put("osName", "Android"); put("osVersion", "12L"); put("hl", "en"); put("gl", "US")
-                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
-                }
-            )
-        )
+        val clients = fullStreamClients()
         for (c in clients) {
             val body = buildJsonObject {
                 put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true)
+                if (!c.params.isNullOrBlank()) put("params", c.params)
                 put("context", buildJsonObject { put("client", c.clientObj) })
             }
             val (root, err) = postJson("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, c.ua, "https://www.youtube.com", c.id, c.version)
@@ -795,18 +771,10 @@ object InnerTube {
                 }
 
             if (qualities.isNotEmpty()) {
-                val probeUrl = qualities.first().url
-                val probeCode = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val pr = Request.Builder().url(probeUrl)
-                            .header("User-Agent", c.ua)
-                            .header("Range", "bytes=0-1023")
-                            .build()
-                        ReTubeApp.http.newCall(pr).execute().use { it.code }
-                    }.getOrDefault(0)
-                }
-                if (probeCode !in 200..299 && c != clients.last()) {
-                    LocalBridgeServer.log("Video ${c.label} probe HTTP $probeCode ($videoId), trying next client")
+                val probeCode = probeStreamTail(qualities.first().url, c.ua)
+                val audProbe = audios.firstOrNull()?.first?.let { probeStreamTail(it, c.ua) } ?: probeCode
+                if ((probeCode !in 200..299 || audProbe !in 200..299) && c != clients.last()) {
+                    LocalBridgeServer.log("Video ${c.label} tail-probe v=$probeCode a=$audProbe ($videoId), trying next")
                     continue
                 }
                 val topM = qualities.first().mime.substringAfter("codecs=", qualities.first().mime).take(22)

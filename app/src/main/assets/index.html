@@ -421,6 +421,10 @@
   .big-cover-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .lyrics-panel, .queue-panel { width: 100%; height: 212px; margin: 2px auto 10px auto; border: 2px inset #5C7A5C; background: #0F1F0F; color: #66FF66; font-family: "Courier New", monospace; font-size: 11px; line-height: 1.45; padding: 8px; overflow-y: auto; text-align: left; white-space: pre-wrap; display: none; }
   .queue-panel { background: var(--bg-box); color: var(--text-main); border-color: var(--border-main); font-family: Verdana, sans-serif; padding: 4px; white-space: normal; }
+  .queue-panel::-webkit-scrollbar, .lyrics-panel::-webkit-scrollbar, body.theme-custom ::-webkit-scrollbar, body.theme-material3 ::-webkit-scrollbar { width: 6px !important; height: 6px !important; background: transparent !important; }
+  .queue-panel::-webkit-scrollbar-track, .lyrics-panel::-webkit-scrollbar-track, body.theme-custom ::-webkit-scrollbar-track, body.theme-material3 ::-webkit-scrollbar-track { background: transparent !important; box-shadow: none !important; }
+  .queue-panel::-webkit-scrollbar-thumb, .lyrics-panel::-webkit-scrollbar-thumb, body.theme-custom ::-webkit-scrollbar-thumb, body.theme-material3 ::-webkit-scrollbar-thumb { background: var(--border-main) !important; border: none !important; box-shadow: none !important; border-radius: 99px !important; }
+  .queue-panel::-webkit-scrollbar-button, .lyrics-panel::-webkit-scrollbar-button, body.theme-custom ::-webkit-scrollbar-button, body.theme-material3 ::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
   .lyric-line { padding: 3px 5px; border-radius: 2px; color: #3D8B3D; cursor: pointer; }
   .lyric-line:hover { color: #88FF88; background: rgba(102,255,102,0.08); }
   .lyric-line.active-line { color: #FFFF66; background: #1E3F1E; font-weight: bold; border-left: 3px solid #66FF66; }
@@ -7969,6 +7973,15 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     if (openModal) openFullPlayer();
     renderQueuePanel();
     loadTrackLyrics(track);
+    (function updateClipTabVis() {
+      const vt = document.getElementById('ptab-video');
+      if (!vt) return;
+      const aStr = (track.artists || []).map(a => a.name || '').join(' ');
+      const isAudioOnly = !!track.offline || /\btopic\b/i.test(aStr);
+      vt.style.display = isAudioOnly ? 'none' : '';
+      const pv = document.getElementById('pview-video');
+      if (isAudioOnly && pv && pv.style.display !== 'none') switchPlayerView('cover');
+    })();
     fetch('/api/history/add', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({track}) }).catch(()=>{});
     syncLiveBeacon({ now_playing: { videoId: track.videoId, title: track.title, artists: (track.artists || []).slice(0, 2) }, theme: themeIdx });
 
@@ -9148,20 +9161,18 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
           area.parentNode.insertBefore(box, area);
         }
         box.style.display = 'block';
-        if (window._prevActiveMusicCount && active.length < window._prevActiveMusicCount) {
-          fetch('/api/offline/list').then(r=>r.json()).then(l=>{
-            if (Array.isArray(l)) {
-              window._savedOfflineIds = new Set(l.map(t=>t.videoId));
-              const dn = document.getElementById('dirStatusNotice');
-              if (dn) dn.innerHTML = dn.innerHTML.replace(/Файлов в папке: <b>\d+<\/b>/, 'Файлов в папке: <b>' + l.length + '</b>');
-            }
-          }).catch(()=>{});
+        const sv = (res && typeof res.savedVersion === 'number') ? res.savedVersion : 0;
+        if (window._lastSavedVer !== undefined && sv > window._lastSavedVer) {
+          loadOfflineSaved();
         }
+        window._lastSavedVer = sv;
         window._prevActiveMusicCount = active.length;
         const dlNow = active.filter(j => j.status === 'downloading');
         const dlQ = active.filter(j => j.status !== 'downloading');
+        const doneCnt = (res && res.done) || 0, failCnt = (res && res.failed) || 0;
+        const statSub = (doneCnt || failCnt) ? (' • ✓' + doneCnt + (failCnt ? ' • ✕' + failCnt : '')) : '';
         box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap;">' +
-          '<div style="font-weight:bold;font-size:12px;color:var(--text-link);">' + (paused ? '⏸ Paused' : 'Downloading in background') + ' (' + dlNow.length + ' active' + (dlQ.length ? ', ' + dlQ.length + ' queued' : '') + ')</div>' +
+          '<div style="font-weight:bold;font-size:12px;color:var(--text-link);">' + (paused ? '⏸ Paused' : 'Downloading in background') + ' (' + dlNow.length + ' active' + (dlQ.length ? ', ' + dlQ.length + ' queued' : '') + statSub + ')</div>' +
           '<div style="display:flex;gap:6px;"><button class="btn-classic" style="padding:3px 9px;font-size:11px;" onclick="rtTogglePauseDl(' + paused + ')">' + (paused ? '▶ Resume' : '⏸ Pause') + '</button>' +
           '<button class="btn-classic" style="padding:3px 9px;font-size:11px;color:#d9534f;" onclick="rtCancelDl()">✕ Stop</button></div></div>' +
           dlNow.map(j => '<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span>' + escapeHtml(j.title) + '</span><b>' + (j.percent||0) + '%</b></div><div style="height:6px;background:var(--bg-alt);border-radius:99px;overflow:hidden;"><div style="height:100%;width:' + (j.percent||0) + '%;background:var(--text-link);transition:width .25s;"></div></div></div>').join('') +

@@ -18,8 +18,10 @@ object OfflineManager {
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Any()
     private val activeCount = AtomicInteger(0)
-    private val batchTotal = AtomicInteger(0)
-    private val batchDone = AtomicInteger(0)
+    val batchTotal = AtomicInteger(0)
+    val batchDone = AtomicInteger(0)
+    val batchFailed = AtomicInteger(0)
+    val savedVersion = AtomicInteger(0)
     @Volatile private var lastNotifMs = 0L
     private const val NOTIF_ID_VIDEO = 4041
     @kotlinx.serialization.Serializable
@@ -49,7 +51,7 @@ object OfflineManager {
         cancelGen.incrementAndGet()
         isPaused = false
         jobs.values.filter { it.kind == "music" && (it.status == "downloading" || it.status == "queued") }.forEach { it.status = "cancelled" }
-        activeCount.set(0); batchTotal.set(0); batchDone.set(0)
+        activeCount.set(0); batchTotal.set(0); batchDone.set(0); batchFailed.set(0)
         runCatching { ensureChannel(ctx.applicationContext).cancel(NOTIF_ID) }
     }
 
@@ -64,7 +66,7 @@ object OfflineManager {
         val toQueue = tracks.distinctBy { it.id }.filter { it.id.isNotBlank() && getOfflineFile(appCtx, it.id) == null && it.id !in existingActive }
         if (toQueue.isEmpty()) return 0
         if (jobs.size > 200) jobs.entries.removeIf { it.value.status == "done" || it.value.status == "error" }
-        if (activeCount.get() == 0) { batchTotal.set(0); batchDone.set(0) }
+        if (activeCount.get() == 0) { batchTotal.set(0); batchDone.set(0); batchFailed.set(0) }
         activeCount.addAndGet(toQueue.size)
         batchTotal.addAndGet(toQueue.size)
         val queuedJobs = toQueue.map { t ->
@@ -94,7 +96,7 @@ object OfflineManager {
                 val res = InnerTube.resolveAudioUrl(track.id)
                 val url = res.url ?: throw Exception(res.error ?: "No stream URL")
                 val ua = res.userAgent ?: "Mozilla/5.0"
-                val chunkSize = 2L * 1024L * 1024L
+                val chunkSize = 1024L * 1024L
                 var offset = 0L; var totalBytes = -1L; var done = false
                 val buf = ByteArray(32768)
                 FileOutputStream(tmp).use { fos ->
@@ -137,7 +139,7 @@ object OfflineManager {
         } finally {
             mJob.percent = if (ok) 100 else 0
             mJob.status = if (ok) "done" else "error"
-            if (ok) batchDone.incrementAndGet()
+            if (ok) { batchDone.incrementAndGet(); savedVersion.incrementAndGet() } else if (mJob.status != "cancelled") { batchFailed.incrementAndGet() }
             val rem = activeCount.decrementAndGet()
             if (rem <= 0) { notifyProgress(ctx, track.title, 100, true, force = true); activeCount.set(0) }
         }
@@ -195,7 +197,7 @@ object OfflineManager {
                 val picked = pb.qualities.filter { !it.adaptive }.maxByOrNull { it.height }
                     ?: pb.qualities.minByOrNull { kotlin.math.abs(it.height - quality) }
                     ?: pb.qualities.first()
-                val chunkSize = 2L * 1024L * 1024L
+                val chunkSize = 1024L * 1024L
                 var offset = 0L; var totalBytes = -1L; var done = false
                 var lastUi = 0L
                 val buf = ByteArray(32768)
@@ -288,7 +290,8 @@ object OfflineManager {
             .setOnlyAlertOnce(true)
             .setSmallIcon(if (done) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_sys_download)
         if (done) {
-            b.setContentTitle(if (total > 1) "Downloaded $finished/$total tracks" else "Downloaded: $title")
+            val failed = batchFailed.get()
+            b.setContentTitle(if (total > 1) "Downloaded $finished/$total" + (if (failed > 0) " ($failed failed)" else "") else if (failed > 0) "Download failed: $title" else "Downloaded: $title")
                 .setContentText("Saved to Offline Library")
                 .setOngoing(false).setAutoCancel(true).setProgress(0, 0, false)
         } else {
@@ -322,7 +325,7 @@ object OfflineManager {
             val res = InnerTube.resolveAudioUrl(track.id)
             val url = res.url ?: throw Exception(res.error ?: "No stream URL")
             val ua = res.userAgent ?: "Mozilla/5.0"
-            val chunkSize = 2L * 1024L * 1024L
+            val chunkSize = 1024L * 1024L
             var offset = 0L
             var totalBytes = -1L
             var done = false
