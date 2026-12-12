@@ -653,12 +653,13 @@ object InnerTube {
         ensureVisitorData()
         val clients = listOf(
             PlayerClient(
-                "ANDROID_VR", "28", "1.65.10",
-                "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                "VISIONOS", "101", "0.1",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
                 buildJsonObject {
-                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.65.10")
-                    put("androidSdkVersion", 32); put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
-                    put("osName", "Android"); put("osVersion", "12L"); put("hl", "en"); put("gl", "US")
+                    put("clientName", "VISIONOS"); put("clientVersion", "0.1")
+                    put("deviceMake", "Apple"); put("deviceModel", "RealityDevice14,1")
+                    put("osName", "visionOS"); put("osVersion", "26.0")
+                    put("hl", "en"); put("gl", "US")
                     if (visitorData.isNotBlank()) put("visitorData", visitorData)
                 }
             ),
@@ -673,12 +674,12 @@ object InnerTube {
                 }
             ),
             PlayerClient(
-                "VISIONOS", "101", "0.1",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+                "ANDROID_VR", "28", "1.65.10",
+                "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
                 buildJsonObject {
-                    put("clientName", "VISIONOS"); put("clientVersion", "0.1")
-                    put("deviceMake", "Apple"); put("deviceModel", "RealityDevice14,1")
-                    put("osName", "visionOS"); put("osVersion", "1.3.21O771"); put("hl", "en"); put("gl", "US")
+                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.65.10")
+                    put("androidSdkVersion", 32); put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
+                    put("osName", "Android"); put("osVersion", "12L"); put("hl", "en"); put("gl", "US")
                     if (visitorData.isNotBlank()) put("visitorData", visitorData)
                 }
             )
@@ -760,8 +761,22 @@ object InnerTube {
                 }
 
             if (qualities.isNotEmpty()) {
+                val probeUrl = qualities.first().url
+                val probeCode = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val pr = Request.Builder().url(probeUrl)
+                            .header("User-Agent", c.ua)
+                            .header("Range", "bytes=0-1023")
+                            .build()
+                        ReTubeApp.http.newCall(pr).execute().use { it.code }
+                    }.getOrDefault(0)
+                }
+                if (probeCode !in 200..299 && c != clients.last()) {
+                    LocalBridgeServer.log("Video ${c.label} probe HTTP $probeCode ($videoId), trying next client")
+                    continue
+                }
                 val topM = qualities.first().mime.substringAfter("codecs=", qualities.first().mime).take(22)
-                LocalBridgeServer.log("Video ${c.label} OK ($videoId): ${qualities.size} qualities (${qualities.first().label} [$topM]..${qualities.last().label})")
+                LocalBridgeServer.log("Video ${c.label} OK ($videoId, probe=$probeCode): ${qualities.size} qualities (${qualities.first().label} [$topM]..${qualities.last().label})")
                 val pb = VideoPlayback(videoId, title, author, chId, views, desc, c.ua, qualities, audios.take(2))
                 videoPbCache[videoId] = pb to (System.currentTimeMillis() + 10L * 60L * 1000L)
                 return pb

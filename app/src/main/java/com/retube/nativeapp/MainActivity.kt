@@ -191,6 +191,9 @@ class MainActivity : ComponentActivity() {
                 else runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
             webChromeClient = object : WebChromeClient() {
+                override fun getDefaultVideoPoster(): android.graphics.Bitmap {
+                    return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+                }
                 override fun onShowFileChooser(vw: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                     fileChooserCallback?.onReceiveValue(null)
                     fileChooserCallback = cb
