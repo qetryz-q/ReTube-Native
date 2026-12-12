@@ -412,6 +412,22 @@ class BridgeApi(private val ctx: Context) {
                     }
                 }.toString()
             }
+            path == "/api/offline/save_batch" -> {
+                val arr = (body?.get("tracks") as? JsonArray) ?: JsonArray(emptyList())
+                val list = arr.mapNotNull { el ->
+                    val trObj = el as? JsonObject ?: return@mapNotNull null
+                    val vid = (trObj["videoId"] as? JsonPrimitive)?.contentOrNull ?: ""
+                    if (vid.isBlank()) return@mapNotNull null
+                    val title = (trObj["title"] as? JsonPrimitive)?.contentOrNull ?: "Track"
+                    val artist = (((trObj["artists"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull ?: "YouTube Music"
+                    val thumb = (((trObj["thumbnails"] as? JsonArray)?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
+                        ?: "https://i.ytimg.com/vi/$vid/hqdefault.jpg"
+                    val dur = (trObj["duration"] as? JsonPrimitive)?.contentOrNull ?: ""
+                    Track(vid, title, artist, thumb, dur)
+                }
+                val queued = OfflineManager.enqueueBatch(ctx, list)
+                200 to """{"ok":true,"queued":$queued,"total":${list.size}}"""
+            }
             path == "/api/offline/save" -> {
                 val trObj = (body?.get("track") as? JsonObject) ?: body
                 val vid = (trObj?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: ""

@@ -200,7 +200,7 @@ object LocalBridgeServer {
     private fun sendJson(out: OutputStream, code: Int, json: String) = sendBytes(out, code, "application/json; charset=utf-8", json.toByteArray(Charsets.UTF_8))
 
     private fun sendBytes(out: OutputStream, code: Int, mime: String, data: ByteArray) {
-        val hdr = "HTTP/1.1 $code OK\r\nContent-Type: $mime\r\nContent-Length: ${data.size}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+        val hdr = "HTTP/1.1 $code OK\r\nContent-Type: $mime\r\nContent-Length: ${data.size}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store, no-cache, must-revalidate\r\nConnection: close\r\n\r\n"
         out.write(hdr.toByteArray(Charsets.UTF_8)); out.write(data); out.flush()
     }
 
@@ -329,6 +329,7 @@ object LocalBridgeServer {
                 streamHttp.newCall(buildHeaderRangeReq(start, firstEnd)).execute().use { firstResp ->
                     if (firstResp.code !in 200..299) {
                         log("stream $tag chunk0 HTTP ${firstResp.code} (clen=$clen)")
+                        if (tag.startsWith("aud:")) streamCache.remove(tag.removePrefix("aud:"))
                         sendJson(out, firstResp.code, """{"error":"upstream ${firstResp.code}"}""")
                         return
                     }

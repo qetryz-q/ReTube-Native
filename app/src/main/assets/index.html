@@ -5790,25 +5790,23 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   }
 
   // === ОФЛАЙН-КЭШ И БЭКАП ===
-  let isBulkSaving = false;
   async function saveAllOffline() {
     if (!currentTracks.length) return;
-    if (isBulkSaving) { isBulkSaving = false; return; }
-    isBulkSaving = true;
     const btn = document.getElementById('saveAllBtn');
-    let savedOk = 0;
-    for (let i = 0; i < currentTracks.length; i++) {
-      if (!isBulkSaving) { btn.textContent = `Stopped (${savedOk}/${currentTracks.length})`; return; }
-      btn.textContent = `Saving ${i + 1}/${currentTracks.length}...`;
-      try {
-        const res = await (await fetch('/api/offline/save', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({track: currentTracks[i]}) })).json();
-        if (res.ok) savedOk++;
-      } catch (e) {}
-    }
-    isBulkSaving = false;
-    btn.textContent = `✓ Saved (${savedOk}/${currentTracks.length})`;
-    btn.style.color = '#145214';
-    checkStatus();
+    const snap = currentTracks.slice();
+    if (btn) btn.textContent = 'Queueing...';
+    try {
+      const res = await (await fetch('/api/offline/save_batch', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ tracks: snap })
+      })).json();
+      if (res.ok) {
+        if (btn) {
+          btn.textContent = res.queued > 0 ? `✓ Downloading ${res.queued} in bg` : '✓ Already saved';
+          btn.style.color = '#145214';
+        }
+      } else if (btn) { btn.textContent = 'Save failed'; }
+    } catch (e) { if (btn) btn.textContent = 'Save failed'; }
   }
 
   async function saveCurrentOffline() {
@@ -9116,8 +9114,13 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
           box.style.cssText = 'margin-bottom:10px;padding:10px;border:1px solid var(--border-main);background:var(--bg-box);border-radius:var(--rt-r);';
           area.prepend(box);
         }
-        box.innerHTML = '<div style="font-weight:bold;font-size:12px;margin-bottom:6px;color:var(--text-link);">Downloading (' + active.length + ')...</div>' +
-          active.map(j => '<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span>' + escapeHtml(j.title) + '</span><b>' + (j.percent||0) + '%</b></div><div style="height:6px;background:var(--bg-alt);border-radius:99px;overflow:hidden;"><div style="height:100%;width:' + (j.percent||0) + '%;background:var(--text-link);transition:width .25s;"></div></div></div>').join('');
+        if (window._prevActiveMusicCount && active.length < window._prevActiveMusicCount) { loadOfflineSaved(); }
+        window._prevActiveMusicCount = active.length;
+        const dlNow = active.filter(j => j.status === 'downloading');
+        const dlQ = active.filter(j => j.status !== 'downloading');
+        box.innerHTML = '<div style="font-weight:bold;font-size:12px;margin-bottom:6px;color:var(--text-link);">Downloading in background (' + dlNow.length + ' active' + (dlQ.length ? ', ' + dlQ.length + ' queued' : '') + ')</div>' +
+          dlNow.map(j => '<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span>' + escapeHtml(j.title) + '</span><b>' + (j.percent||0) + '%</b></div><div style="height:6px;background:var(--bg-alt);border-radius:99px;overflow:hidden;"><div style="height:100%;width:' + (j.percent||0) + '%;background:var(--text-link);transition:width .25s;"></div></div></div>').join('') +
+          (dlQ.length ? '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Queued: ' + dlQ.slice(0, 3).map(j => escapeHtml(j.title)).join(', ') + (dlQ.length > 3 ? ' +' + (dlQ.length - 3) + ' more' : '') + '</div>' : '');
       } catch (e) {}
     }, 900);
   })();

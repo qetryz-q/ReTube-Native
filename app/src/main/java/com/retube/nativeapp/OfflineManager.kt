@@ -32,8 +32,91 @@ object OfflineManager {
     private val jobs = java.util.concurrent.ConcurrentHashMap<String, DownloadJob>()
     private val jobSeq = AtomicInteger(0)
 
+    private val bgExec = java.util.concurrent.Executors.newFixedThreadPool(2)
+
     fun getJob(jobId: String): DownloadJob? = jobs[jobId]
-    fun activeJobs(kind: String): List<DownloadJob> = jobs.values.filter { it.kind == kind && it.status == "downloading" }
+    fun activeJobs(kind: String): List<DownloadJob> = jobs.values
+        .filter { it.kind == kind && (it.status == "downloading" || it.status == "queued") }
+        .sortedBy { if (it.status == "downloading") 0 else 1 }
+
+    fun enqueueBatch(ctx: Context, tracks: List<Track>): Int {
+        val appCtx = ctx.applicationContext
+        val existingActive = jobs.values.filter { it.kind == "music" && (it.status == "downloading" || it.status == "queued") }.map { it.videoId }.toSet()
+        val toQueue = tracks.distinctBy { it.id }.filter { it.id.isNotBlank() && getOfflineFile(appCtx, it.id) == null && it.id !in existingActive }
+        if (toQueue.isEmpty()) return 0
+        if (jobs.size > 200) jobs.entries.removeIf { it.value.status == "done" || it.value.status == "error" }
+        if (activeCount.get() == 0) { batchTotal.set(0); batchDone.set(0) }
+        activeCount.addAndGet(toQueue.size)
+        batchTotal.addAndGet(toQueue.size)
+        val queuedJobs = toQueue.map { t ->
+            val mjId = "mj_" + jobSeq.incrementAndGet()
+            val j = DownloadJob(mjId, t.id, t.title, t.artist, "music", 0, "queued")
+            jobs[mjId] = j
+            t to j
+        }
+        notifyProgress(appCtx, queuedJobs.first().first.title, 0, false, force = true)
+        queuedJobs.forEach { (t, j) ->
+            bgExec.submit { kotlinx.coroutines.runBlocking { runQueuedTrack(appCtx, t, j) } }
+        }
+        return toQueue.size
+    }
+
+    private suspend fun runQueuedTrack(ctx: Context, track: Track, mJob: DownloadJob) {
+        mJob.status = "downloading"; mJob.percent = 2
+        val tmp = File(offlineDir(ctx), "${track.id}.part")
+        val dst = File(offlineDir(ctx), "${track.id}.m4a")
+        var ok = false
+        try {
+            if (getOfflineFile(ctx, track.id) != null) { ok = true } else {
+                val res = InnerTube.resolveAudioUrl(track.id)
+                val url = res.url ?: throw Exception(res.error ?: "No stream URL")
+                val ua = res.userAgent ?: "Mozilla/5.0"
+                val chunkSize = 2L * 1024L * 1024L
+                var offset = 0L; var totalBytes = -1L; var done = false
+                val buf = ByteArray(32768)
+                FileOutputStream(tmp).use { fos ->
+                    while (!done && (totalBytes < 0 || offset < totalBytes)) {
+                        val end = if (totalBytes > 0) minOf(offset + chunkSize - 1, totalBytes - 1) else (offset + chunkSize - 1)
+                        val req = Request.Builder().url(url).header("User-Agent", ua).header("Range", "bytes=$offset-$end").build()
+                        ReTubeApp.http.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful && resp.code != 206) throw Exception("HTTP ${resp.code}")
+                            if (totalBytes < 0) {
+                                val cr = resp.header("Content-Range") ?: ""
+                                totalBytes = cr.substringAfter("/", "").toLongOrNull() ?: resp.body?.contentLength() ?: -1L
+                            }
+                            val body = resp.body ?: throw Exception("Empty body")
+                            var chunkRead = 0L
+                            body.byteStream().use { ins ->
+                                while (true) {
+                                    val n = ins.read(buf); if (n <= 0) break
+                                    fos.write(buf, 0, n); offset += n; chunkRead += n
+                                    val pct = if (totalBytes > 0) ((offset * 100L) / totalBytes).toInt() else -1
+                                    if (pct >= 0) mJob.percent = pct.coerceIn(1, 99)
+                                    notifyProgress(ctx, track.title, pct, false)
+                                }
+                            }
+                            if (chunkRead == 0L || resp.code == 200) done = true
+                        }
+                    }
+                }
+                if (tmp.length() > 1024) {
+                    tmp.renameTo(dst)
+                    saveIndex(ctx, listOf(track) + listTracks(ctx))
+                    ok = true
+                    LocalBridgeServer.log("Offline saved: ${track.title} (${dst.length() / 1024} KB)")
+                } else tmp.delete()
+            }
+        } catch (e: Exception) {
+            tmp.delete(); mJob.error = e.message ?: "Download failed"
+            LocalBridgeServer.log("Offline error (${track.id}): ${mJob.error}")
+        } finally {
+            mJob.percent = if (ok) 100 else 0
+            mJob.status = if (ok) "done" else "error"
+            if (ok) batchDone.incrementAndGet()
+            val rem = activeCount.decrementAndGet()
+            if (rem <= 0) { notifyProgress(ctx, track.title, 100, true, force = true); activeCount.set(0) }
+        }
+    }
 
     fun offlineVideoDir(ctx: Context): File = File(ctx.filesDir, "offline_videos").apply { mkdirs() }
     private fun videoIndexFile(ctx: Context): File = File(ctx.filesDir, "offline_videos_index.json")
