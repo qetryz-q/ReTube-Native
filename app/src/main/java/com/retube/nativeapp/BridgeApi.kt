@@ -288,27 +288,73 @@ class BridgeApi(private val ctx: Context) {
                 200 to """{"ok":true}"""
             }
             path == "/api/bypass/status" -> 200 to """{"active":false,"mode":"native"}"""
+            path == "/api/theme/custom/select" -> {
+                val id = (body?.get("id") as? JsonPrimitive)?.contentOrNull?.trim() ?: ""
+                val actFile = java.io.File(ctx.filesDir, "active_custom_theme.txt")
+                if (id.isBlank()) {
+                    if (actFile.exists()) actFile.delete()
+                } else {
+                    actFile.writeText(id, Charsets.UTF_8)
+                }
+                200 to buildJsonObject { put("ok", true); put("activeId", id) }.toString()
+            }
             path == "/api/theme/custom" -> {
-                val f = java.io.File(ctx.filesDir, "custom_theme.rttheme")
+                val dir = java.io.File(ctx.filesDir, "custom_themes").apply { mkdirs() }
+                val actFile = java.io.File(ctx.filesDir, "active_custom_theme.txt")
+                val legacy = java.io.File(ctx.filesDir, "custom_theme.rttheme")
+                if (legacy.exists()) {
+                    val migrated = java.io.File(dir, "imported_1.rttheme")
+                    if (!migrated.exists()) legacy.copyTo(migrated, overwrite = true)
+                    if (!actFile.exists()) actFile.writeText("imported_1", Charsets.UTF_8)
+                    legacy.delete()
+                }
                 when (method) {
                     "POST" -> {
                         if (bodyStr.isBlank()) {
-                            if (f.exists()) f.delete()
+                            if (actFile.exists()) actFile.delete()
                             200 to """{"ok":true,"cleared":true}"""
                         } else {
-                            f.writeText(bodyStr, Charsets.UTF_8)
-                            200 to """{"ok":true,"size":${bodyStr.length}}"""
+                            val parsedName = runCatching {
+                                (Json.parseToJsonElement(bodyStr) as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
+                            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Custom"
+                            val slug = parsedName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "theme" }
+                            val id = "${slug}_${System.currentTimeMillis() % 100000}"
+                            java.io.File(dir, "$id.rttheme").writeText(bodyStr, Charsets.UTF_8)
+                            actFile.writeText(id, Charsets.UTF_8)
+                            200 to buildJsonObject { put("ok", true); put("id", id); put("activeId", id) }.toString()
                         }
                     }
                     "DELETE" -> {
-                        if (f.exists()) f.delete()
-                        200 to """{"ok":true,"cleared":true}"""
+                        val delId = q["id"]?.trim() ?: ""
+                        if (delId.isNotBlank()) {
+                            java.io.File(dir, "$delId.rttheme").delete()
+                            if (actFile.exists() && actFile.readText(Charsets.UTF_8).trim() == delId) actFile.delete()
+                        } else {
+                            if (actFile.exists()) actFile.delete()
+                        }
+                        200 to """{"ok":true}"""
                     }
                     else -> {
-                        if (f.exists()) {
-                            val raw = f.readText(Charsets.UTF_8)
-                            200 to buildJsonObject { put("active", true); put("raw", raw) }.toString()
-                        } else 200 to """{"active":false,"raw":""}"""
+                        val activeId = if (actFile.exists()) actFile.readText(Charsets.UTF_8).trim() else ""
+                        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".rttheme") }?.sortedBy { it.lastModified() } ?: emptyList()
+                        var activeRaw = ""
+                        val listArr = buildJsonArray {
+                            files.forEach { f ->
+                                val id = f.name.removeSuffix(".rttheme")
+                                val raw = runCatching { f.readText(Charsets.UTF_8) }.getOrDefault("")
+                                if (id == activeId) activeRaw = raw
+                                val meta = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+                                val name = (meta?.get("name") as? JsonPrimitive)?.contentOrNull ?: id
+                                val author = (meta?.get("author") as? JsonPrimitive)?.contentOrNull ?: ""
+                                add(buildJsonObject { put("id", id); put("name", name); put("author", author); put("raw", raw) })
+                            }
+                        }
+                        200 to buildJsonObject {
+                            put("active", activeRaw.isNotBlank())
+                            put("activeId", if (activeRaw.isNotBlank()) activeId else "")
+                            put("raw", activeRaw)
+                            put("list", listArr)
+                        }.toString()
                     }
                 }
             }

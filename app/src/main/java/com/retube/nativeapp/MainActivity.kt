@@ -194,8 +194,16 @@ class MainActivity : ComponentActivity() {
                 override fun onShowFileChooser(vw: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                     fileChooserCallback?.onReceiveValue(null)
                     fileChooserCallback = cb
-                    val intent = runCatching { params?.createIntent() }.getOrNull() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                    val accepts = params?.acceptTypes?.filter { it.isNotBlank() } ?: emptyList()
+                    val isImageOnly = accepts.isNotEmpty() && accepts.all { it.startsWith("image/") }
+                    val intent = if (isImageOnly) {
+                        runCatching { params?.createIntent() }.getOrNull() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+                        }
+                    } else {
+                        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                        }
                     }
                     return try {
                         fileChooserLauncher.launch(Intent.createChooser(intent, "Select file"))

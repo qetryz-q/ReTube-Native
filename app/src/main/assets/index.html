@@ -7583,19 +7583,16 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     document.getElementById('contentArea').innerHTML = `
       <div style="padding:10px 12px; border:1px solid var(--border-box); background:var(--bg-box); border-radius:10px; margin-bottom:12px;">
         <b>Appearance &amp; Themes:</b>
-        <div style="margin-top:8px;">${themeNames.map((n, i) => `<button class="btn-classic ${i===themeIdx?'tab-sel':''}" style="margin:0 5px 6px 0;" onclick="themeIdx=${i};applyTheme();renderSettingsPage();">${n}</button>`).join('')}</div>
-        ${themes[themeIdx]==='theme-myou' ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.2);"><div style="font-size:11px;font-weight:bold;">Material You Accent Color (Monet):</div><div class="myou-swatch-row">${Object.entries(MYOU_PALETTES).map(([k, p]) => `<button class="myou-swatch ${myouPaletteKey===k?'active':''}" style="background:${p.surf2};color:${p.text};" onclick="setMyouPalette('${k}')"><span class="myou-swatch-dot" style="background:${p.acc};"></span>${p.name}</button>`).join('')}<label class="myou-swatch ${myouPaletteKey==='custom'?'active':''}" style="background:var(--myou-surf2);color:var(--myou-text);"><input type="color" value="${escapeHtml(myouCustomHex || '#F7B5CE')}" onchange="setMyouPalette('custom', this.value)" style="width:16px;height:16px;border:none;padding:0;background:transparent;cursor:pointer;">Custom</label></div></div>` : ''}
+        <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          ${themeNames.map((n, i) => `<button class="btn-classic ${(!window._rtActiveCustomId && i===themeIdx)?'tab-sel':''}" onclick="selectBuiltinTheme(${i})">${n}</button>`).join('')}
+          ${(window._rtCustomThemes || []).map(ct => `<span style="display:inline-flex;align-items:center;gap:2px;"><button class="btn-classic ${window._rtActiveCustomId===ct.id?'tab-sel':''}" onclick="selectCustomRtTheme('${escapeHtml(ct.id)}')">&#10022; ${escapeHtml(ct.name)}</button><button class="btn-classic" style="padding:4px 7px;min-width:26px;color:#CC0000;" title="Delete theme" onclick="deleteCustomRtTheme('${escapeHtml(ct.id)}')">&times;</button></span>`).join('')}
+          <label class="btn-green" style="cursor:pointer;display:inline-flex;align-items:center;">+ Import .rttheme<input type="file" accept="*/*" style="display:none;" onchange="importCustomRtTheme(this)"></label>
+        </div>
+        ${(!window._rtActiveCustomId && themes[themeIdx]==='theme-myou') ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.2);"><div style="font-size:11px;font-weight:bold;">Material You Accent Color (Monet):</div><div class="myou-swatch-row">${Object.entries(MYOU_PALETTES).map(([k, p]) => `<button class="myou-swatch ${myouPaletteKey===k?'active':''}" style="background:${p.surf2};color:${p.text};" onclick="setMyouPalette('${k}')"><span class="myou-swatch-dot" style="background:${p.acc};"></span>${p.name}</button>`).join('')}<label class="myou-swatch ${myouPaletteKey==='custom'?'active':''}" style="background:var(--myou-surf2);color:var(--myou-text);"><input type="color" value="${escapeHtml(myouCustomHex || '#F7B5CE')}" onchange="setMyouPalette('custom', this.value)" style="width:16px;height:16px;border:none;padding:0;background:transparent;cursor:pointer;">Custom</label></div></div>` : ''}
         <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border-main);display:flex;gap:6px;flex-wrap:wrap;">
           <button class="btn-classic" onclick="toggleSquiddleCompanion();renderSettingsPage();">${localStorage.getItem('rt_squiddle_hidden')==='1' ? 'Show Squiddle Buddy' : 'Hide Squiddle Buddy'}</button>
           <button class="btn-classic" onclick="resetSquiddlePosition()">Reset Buddy Position</button>
-        </div>
-        <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border-main);">
-          <div style="font-size:12px;font-weight:bold;margin-bottom:4px;">Custom Theme File (.rttheme):</div>
-          <div id="customThemeStatus" style="font-size:11px;color:var(--text-sub);margin-bottom:7px;">${window._rtCustomThemeMeta ? ('Active: <b>' + escapeHtml(window._rtCustomThemeMeta.name || 'Custom') + '</b>' + (window._rtCustomThemeMeta.author ? ' by ' + escapeHtml(window._rtCustomThemeMeta.author) : '')) : 'No custom .rttheme loaded'}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <label class="btn-green" style="cursor:pointer;display:inline-flex;align-items:center;">Import .rttheme<input type="file" accept=".rttheme,.json,.css,text/plain,*/*" style="display:none;" onchange="importCustomRtTheme(this)"></label>
-            ${window._rtCustomThemeMeta ? '<button class="btn-classic" style="color:#CC0000;" onclick="clearCustomRtTheme()">Remove Custom Theme</button>' : ''}
-          </div>
+
         </div>
       </div>
       <div style="padding:10px 12px; border:1px solid var(--border-box); background:var(--bg-blue); border-radius:10px; margin-bottom:12px;">
@@ -8906,8 +8903,11 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   window.switchMainMode('video');
 })();
 
-  // === CUSTOM .rttheme ENGINE (MUSIC + VIDEO + SYSTEM BARS) ===
+  // === CUSTOM .rttheme ENGINE (UNIFIED LIST, MUTUALLY EXCLUSIVE) ===
+  window._rtCustomThemes = [];
+  window._rtActiveCustomId = '';
   window._rtCustomThemeMeta = null;
+
   function parseRtThemeRaw(raw) {
     const txt = String(raw || '').trim();
     if (!txt) return null;
@@ -8917,7 +8917,6 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
         return {
           name: obj.name || 'Custom Theme',
           author: obj.author || '',
-          baseTheme: typeof obj.baseTheme === 'string' ? obj.baseTheme : null,
           statusBar: obj.statusBar || null,
           navBar: obj.navBar || null,
           lightIcons: typeof obj.lightIcons === 'boolean' ? obj.lightIcons : null,
@@ -8927,19 +8926,31 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
         };
       } catch (e) {}
     }
-    return { name: 'Custom CSS Theme', author: '', baseTheme: null, statusBar: null, navBar: null, lightIcons: null, fonts: [], css: txt, videoCss: txt };
+    return { name: 'Custom CSS Theme', author: '', statusBar: null, navBar: null, lightIcons: null, fonts: [], css: txt, videoCss: txt };
   }
-  function applyCustomRtThemeRaw(raw) {
-    let st = document.getElementById('rt-custom-theme-style');
+
+  function removeCustomThemeDom() {
+    const st = document.getElementById('rt-custom-theme-style');
     if (st) st.remove();
     document.querySelectorAll('link[data-rttheme-font]').forEach(el => el.remove());
+    window._rtCustomThemeMeta = null;
+  }
+
+  function applyCustomRtThemeRaw(raw, id) {
+    removeCustomThemeDom();
     const parsed = parseRtThemeRaw(raw);
-    window._rtCustomThemeMeta = parsed;
-    if (!parsed) return;
-    if (parsed.baseTheme !== null) {
-      const idx = themes.indexOf(parsed.baseTheme);
-      if (idx >= 0 && idx !== themeIdx) { themeIdx = idx; applyTheme(); }
+    if (!parsed) {
+      window._rtActiveCustomId = '';
+      return;
     }
+    window._rtActiveCustomId = id || 'custom';
+    window._rtCustomThemeMeta = parsed;
+    const wasVideoMode = document.body.classList.contains('video-mode');
+    document.body.className = 'theme-custom' + (wasVideoMode ? ' video-mode' : '');
+    const skinBtn = document.getElementById('bannerSkinBtn');
+    if (skinBtn) skinBtn.textContent = '[Skin: ' + parsed.name + ']';
+    const subTag = document.getElementById('bannerSubTag');
+    if (subTag) subTag.textContent = 'Custom Theme — ' + parsed.name;
     (parsed.fonts || []).forEach(href => {
       if (typeof href === 'string' && href.startsWith('http')) {
         const lk = document.createElement('link');
@@ -8948,7 +8959,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       }
     });
     if (parsed.css) {
-      st = document.createElement('style');
+      const st = document.createElement('style');
       st.id = 'rt-custom-theme-style';
       st.textContent = parsed.css;
       document.head.appendChild(st);
@@ -8957,12 +8968,39 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       try { window.ReTubeNative.setSystemBarsColor(parsed.statusBar, parsed.navBar || parsed.statusBar, !!parsed.lightIcons); } catch (e) {}
     }
   }
+
+  async function selectBuiltinTheme(idx) {
+    window._rtActiveCustomId = '';
+    removeCustomThemeDom();
+    themeIdx = idx;
+    applyTheme();
+    fetch('/api/theme/custom/select', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '' }) }).catch(() => {});
+    if (typeof renderSettingsPage === 'function' && currentTab === 'settings') renderSettingsPage();
+    if (typeof renderAccountPage === 'function' && currentTab === 'account') renderAccountPage();
+  }
+
+  async function selectCustomRtTheme(id) {
+    const item = (window._rtCustomThemes || []).find(t => t.id === id);
+    if (!item) return;
+    applyCustomRtThemeRaw(item.raw, item.id);
+    await fetch('/api/theme/custom/select', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }) }).catch(() => {});
+    if (typeof renderSettingsPage === 'function' && currentTab === 'settings') renderSettingsPage();
+    if (typeof renderAccountPage === 'function' && currentTab === 'account') renderAccountPage();
+  }
+
   async function loadCustomRtTheme() {
     try {
       const d = await (await fetch('/api/theme/custom')).json();
-      if (d && d.active && d.raw) applyCustomRtThemeRaw(d.raw);
+      window._rtCustomThemes = Array.isArray(d && d.list) ? d.list : [];
+      if (d && d.active && d.raw) {
+        applyCustomRtThemeRaw(d.raw, d.activeId || 'custom');
+      } else {
+        window._rtActiveCustomId = '';
+      }
+      if (typeof renderSettingsPage === 'function' && currentTab === 'settings') renderSettingsPage();
     } catch (e) {}
   }
+
   async function importCustomRtTheme(input) {
     const f = input && input.files && input.files[0];
     if (!f) return;
@@ -8970,22 +9008,30 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       const raw = await f.text();
       const parsed = parseRtThemeRaw(raw);
       if (!parsed) { alert('Invalid .rttheme file'); return; }
-      await fetch('/api/theme/custom', { method: 'POST', body: raw });
-      applyCustomRtThemeRaw(raw);
+      const res = await (await fetch('/api/theme/custom', { method: 'POST', body: raw })).json();
+      await loadCustomRtTheme();
+      if (res && res.id) applyCustomRtThemeRaw(raw, res.id);
       if (typeof renderSettingsPage === 'function' && currentTab === 'settings') renderSettingsPage();
-      alert('Theme "' + parsed.name + '" applied to Music & Video!');
+      alert('Theme "' + parsed.name + '" added and applied!');
     } catch (e) {
       alert('Failed to import theme: ' + e.message);
     } finally {
       input.value = '';
     }
   }
-  async function clearCustomRtTheme() {
-    await fetch('/api/theme/custom', { method: 'DELETE' }).catch(() => {});
-    applyCustomRtThemeRaw('');
-    applyTheme();
-    if (typeof renderSettingsPage === 'function' && currentTab === 'settings') renderSettingsPage();
+
+  async function deleteCustomRtTheme(id) {
+    if (!confirm('Delete this custom theme?')) return;
+    const wasActive = window._rtActiveCustomId === id;
+    await fetch('/api/theme/custom?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {});
+    if (wasActive) {
+      window._rtActiveCustomId = '';
+      removeCustomThemeDom();
+      applyTheme();
+    }
+    await loadCustomRtTheme();
   }
+
   loadCustomRtTheme();
 </script>
 
