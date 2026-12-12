@@ -5055,6 +5055,98 @@
   a{text-decoration:none!important}
   .media-card:active,.quick-tile:active,.track-row:active,.mob-nav-btn:active,.mob-lib-chip:active{transform:scale(0.97);opacity:0.88;transition:transform .08s}
 }
+
+/* === MOBILE HOME FEED UPGRADE (VARIED SHELF SHAPES) === */
+.rt-hero-mix {
+  display: flex; align-items: center; gap: 13px; padding: 13px;
+  margin-bottom: 16px; border-radius: 16px;
+  background: linear-gradient(135deg, var(--bg-blue) 0%, var(--bg-box) 100%);
+  border: 1.5px solid var(--border-main);
+  box-shadow: 0 4px 16px rgba(0,0,0,.14); cursor: pointer; position: relative; overflow: hidden;
+}
+.rt-hero-mix:active { transform: scale(.985); }
+.rt-hero-art-wrap { position: relative; width: 92px; height: 92px; flex-shrink: 0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,.28); border: 1px solid var(--border-box); }
+.rt-hero-art-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rt-hero-badge { display: inline-block; font-size: 9px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--text-link); color: var(--bg-box); margin-bottom: 5px; }
+.rt-hero-title { font-size: 16px; font-weight: 800; color: var(--text-main); line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rt-hero-sub { font-size: 11px; color: var(--text-sub); margin: 4px 0 9px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.rt-hero-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: none; font-size: 12px; font-weight: 800; cursor: pointer; background: var(--text-link); color: var(--bg-box); font-family: inherit; }
+
+.rt-shelf-hd { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 9px; padding: 2px 2px 0; }
+.rt-shelf-title { font-size: 17px; font-weight: 800; color: var(--text-main); letter-spacing: -.2px; }
+.rt-shelf-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--text-sub); background: var(--bg-alt); border: 1px solid var(--border-box); padding: 2px 7px; border-radius: 999px; flex-shrink: 0; }
+
+.rt-quick-pager {
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, auto);
+  grid-auto-columns: min(84vw, 310px); gap: 7px 10px;
+  overflow-x: auto; padding: 2px 2px 8px;
+  scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.rt-quick-pager::-webkit-scrollbar { display: none; }
+.rt-q-row {
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px;
+  border-radius: 12px; background: var(--bg-box); border: 1px solid var(--border-box);
+  scroll-snap-align: start; min-width: 0; cursor: pointer; transition: transform .08s;
+}
+.rt-q-row:active { transform: scale(.98); opacity: .9; }
+.rt-q-art { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: var(--bg-alt); border: 1px solid var(--border-box); }
+.rt-q-meta { flex: 1; min-width: 0; }
+.rt-q-title { font-size: 13px; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-q-sub { font-size: 11px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.rt-q-act { display: flex; gap: 4px; flex-shrink: 0; }
+.rt-icon-pill { min-width: 30px; height: 30px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border-box); background: var(--bg-alt); color: var(--text-link); font-size: 11px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-family: inherit; }
+
+.rt-wide-row {
+  display: flex; gap: 11px; overflow-x: auto; padding: 2px 2px 8px;
+  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.rt-wide-row::-webkit-scrollbar { display: none; }
+.rt-wide-card {
+  width: 220px; flex-shrink: 0; scroll-snap-align: start;
+  border-radius: 14px; overflow: hidden; background: var(--bg-box);
+  border: 1px solid var(--border-box); box-shadow: 0 3px 10px rgba(0,0,0,.1);
+  cursor: pointer; display: flex; flex-direction: column; transition: transform .08s;
+}
+.rt-wide-card:active { transform: scale(.97); }
+.rt-wide-cover { position: relative; width: 100%; height: 134px; overflow: hidden; background: var(--bg-alt); }
+.rt-wide-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rt-wide-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 48%, rgba(0,0,0,.55) 100%); pointer-events: none; }
+.rt-wide-body { padding: 9px 10px 10px; }
+.rt-wide-title { font-size: 13px; font-weight: 800; color: var(--text-main); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rt-wide-sub { font-size: 11px; color: var(--text-sub); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+
+.rt-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rt-g2-card {
+  border-radius: 14px; overflow: hidden; background: var(--bg-box);
+  border: 1px solid var(--border-box); cursor: pointer;
+  display: flex; flex-direction: column; transition: transform .08s;
+}
+.rt-g2-card:active { transform: scale(.97); }
+.rt-g2-art { position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; background: var(--bg-alt); }
+.rt-g2-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rt-g2-body { padding: 8px 9px 9px; }
+
+.rt-sq-row {
+  display: flex; gap: 11px; overflow-x: auto; padding: 2px 2px 8px;
+  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.rt-sq-row::-webkit-scrollbar { display: none; }
+.rt-sq-card { width: 144px; flex-shrink: 0; scroll-snap-align: start; cursor: pointer; transition: transform .08s; }
+.rt-sq-card:active { transform: scale(.97); }
+.rt-sq-art { position: relative; width: 144px; height: 144px; border-radius: 12px; overflow: hidden; background: var(--bg-alt); border: 1px solid var(--border-box); box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.rt-sq-art.round { border-radius: 50%; }
+.rt-sq-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rt-sq-title { font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-top: 6px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rt-sq-sub { font-size: 10.5px; color: var(--text-sub); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-sq-card.is-artist { text-align: center; }
+
+.rt-play-fab {
+  position: absolute; right: 8px; bottom: 8px; z-index: 2;
+  width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(0,0,0,.72); color: #FFF; border: 1.5px solid rgba(255,255,255,.38);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; padding-left: 2px; box-shadow: 0 2px 8px rgba(0,0,0,.35);
+}
 </style>
 </head>
 <body>
@@ -7131,38 +7223,114 @@
   function renderHomeSections(sections) {
     const area = document.getElementById('contentArea');
     let html = renderMyWaveCard(), allHomeTracks = [], heroDone = false;
+    let collectionShelfIdx = 0;
+
+    function itemSub(item, fallback) {
+      if (item.artists && item.artists.length) return item.artists.map(a => a.name).join(', ');
+      return item.description || item.subtitle || fallback || '';
+    }
+    function safeJs(str) {
+      return escapeHtml(String(str || '')).replace(/'/g, '&#39;');
+    }
+
     sections.forEach((sec, sIdx) => {
       if (!sec) return;
       const items = (sec.contents || []).filter(i => i && (i.videoId || i.playlistId || i.browseId));
       if (!items.length) return;
+
       if (!heroDone) {
-        const firstPl = items.find(i => i.playlistId || (i.browseId && i.browseId.startsWith('MPRE')));
+        const firstPl = items.find(i => i.playlistId || (i.browseId && !i.browseId.startsWith('UC')));
         if (firstPl) {
           heroDone = true;
           const pid = firstPl.playlistId || firstPl.browseId;
-          html += `<div class="hero-spotlight"><img class="hero-cover" src="${bestThumb(firstPl.thumbnails)}" alt=""><div style="flex:1; min-width:0;"><div style="font-size:10px; font-weight:bold; color:#2E6E2E;">★ FEATURED MIX TODAY</div><div style="font-size:15px; font-weight:bold; color:var(--text-link); margin:3px 0;">${escapeHtml(firstPl.title)}</div><div style="font-size:10px; color:var(--text-sub); margin-bottom:8px;">${escapeHtml(firstPl.description || sec.title || 'Personalized Mix')}</div><button class="btn-green" onclick="openPlaylist('${pid}', '${escapeHtml(firstPl.title)}')">&#9654; Open &amp; Listen</button></div></div>`;
+          const ttl = safeJs(firstPl.title);
+          html += `<div class="rt-hero-mix" onclick="openPlaylist('${pid}', '${ttl}')">` +
+            `<div class="rt-hero-art-wrap"><img src="${bestThumb(firstPl.thumbnails)}" alt=""><div class="rt-play-fab">&#9654;</div></div>` +
+            `<div style="flex:1;min-width:0;">` +
+            `<div class="rt-hero-badge">&#9733; Featured Mix</div>` +
+            `<div class="rt-hero-title">${escapeHtml(firstPl.title)}</div>` +
+            `<div class="rt-hero-sub">${escapeHtml(itemSub(firstPl, sec.title || 'Personalized Mix'))}</div>` +
+            `<button class="rt-hero-btn" onclick="event.stopPropagation();openPlaylist('${pid}', '${ttl}')">&#9654; Listen now</button>` +
+            `</div></div>`;
         }
       }
+
       const onlyTracks = items.filter(i => i.videoId);
-      if (onlyTracks.length >= 4 && sIdx <= 2) {
-        html += `<div class="shelf-section"><div class="shelf-header"><span>${escapeHtml(sec.title || 'Quick Picks')}</span><span style="font-size:10px;">Grid</span></div><div class="quick-grid">`;
-        onlyTracks.slice(0, 8).forEach(t => {
+      const isTrackShelf = onlyTracks.length >= 4 && onlyTracks.length >= items.length * 0.6;
+      const shelfTitle = escapeHtml(sec.title || (isTrackShelf ? 'Quick Picks' : 'Recommended'));
+
+      if (isTrackShelf) {
+        html += `<div class="shelf-section"><div class="rt-shelf-hd"><span class="rt-shelf-title">${shelfTitle}</span><span class="rt-shelf-tag">Swipe &rarr;</span></div><div class="rt-quick-pager">`;
+        onlyTracks.slice(0, 12).forEach(t => {
           const idx = allHomeTracks.length; allHomeTracks.push(t);
-          const artist = (t.artists && t.artists.length) ? t.artists.map(a => a.name).join(', ') : '';
-          html += `<div class="quick-tile" id="row-${idx}"><img class="quick-thumb" src="${bestThumb(t.thumbnails)}" alt=""><div style="flex:1; min-width:0;"><div class="track-name"><a onclick="playTrack(${idx}, true)">${escapeHtml(t.title)}</a></div><div class="track-artist">${escapeHtml(artist)}</div></div><button class="btn-classic" onclick="playTrack(${idx}, true)">&#9654;</button></div>`;
+          const artist = itemSub(t, 'Track');
+          html += `<div class="rt-q-row" id="row-${idx}" onclick="playTrack(${idx}, true)">` +
+            `<img class="rt-q-art" src="${bestThumb(t.thumbnails)}" alt="" loading="lazy">` +
+            `<div class="rt-q-meta"><div class="rt-q-title">${escapeHtml(t.title)}</div><div class="rt-q-sub">${escapeHtml(artist)}</div></div>` +
+            `<div class="rt-q-act" onclick="event.stopPropagation()">` +
+            `<button class="rt-icon-pill" title="Add to playlist" onclick="addToPlaylistPrompt(${idx})">+PL</button>` +
+            `<button class="rt-icon-pill" title="Play" onclick="playTrack(${idx}, true)">&#9654;</button>` +
+            `</div></div>`;
         });
         html += `</div></div>`;
-      } else {
-        html += `<div class="shelf-section"><div class="shelf-header"><span>${escapeHtml(sec.title || 'Recommended')}</span><span style="font-size:10px;">Scroll &rarr;</span></div><div class="h-scroll-row">`;
+        return;
+      }
+
+      const styleMode = collectionShelfIdx % 3;
+      collectionShelfIdx++;
+
+      if (styleMode === 0) {
+        html += `<div class="shelf-section"><div class="rt-shelf-hd"><span class="rt-shelf-title">${shelfTitle}</span><span class="rt-shelf-tag">Mixes</span></div><div class="rt-wide-row">`;
         items.slice(0, 12).forEach(item => {
           const art = bestThumb(item.thumbnails);
           if (item.videoId) {
             const idx = allHomeTracks.length; allHomeTracks.push(item);
-            const artist = (item.artists && item.artists.length) ? item.artists.map(a => a.name).join(', ') : '';
-            html += `<div class="media-card" id="row-${idx}"><div><img class="card-art" src="${art}" alt=""><div class="card-title"><a onclick="playTrack(${idx}, true)">${escapeHtml(item.title)}</a></div><div class="card-sub">${escapeHtml(artist)}</div></div><div style="display:flex; gap:3px;"><button class="btn-classic" style="flex:1;" onclick="playTrack(${idx}, true)">&#9654; Play</button><button class="btn-classic" onclick="addToPlaylistPrompt(${idx})">+PL</button></div></div>`;
+            html += `<div class="rt-wide-card" id="row-${idx}" onclick="playTrack(${idx}, true)">` +
+              `<div class="rt-wide-cover"><img src="${art}" alt="" loading="lazy"><div class="rt-play-fab">&#9654;</div></div>` +
+              `<div class="rt-wide-body"><div class="rt-wide-title">${escapeHtml(item.title)}</div><div class="rt-wide-sub">${escapeHtml(itemSub(item, 'Track'))}</div></div></div>`;
           } else {
             const pid = item.playlistId || item.browseId;
-            if (pid) html += `<div class="media-card"><div><img class="card-art" src="${art}" alt=""><div class="card-title"><a onclick="openPlaylist('${pid}', '${escapeHtml(item.title)}')">${escapeHtml(item.title)}</a></div><div class="card-sub">${escapeHtml(item.description || 'Mix / Album')}</div></div><button class="btn-classic" style="width:100%;" onclick="openPlaylist('${pid}', '${escapeHtml(item.title)}')">Open</button></div>`;
+            if (!pid) return;
+            html += `<div class="rt-wide-card" onclick="openPlaylist('${pid}', '${safeJs(item.title)}')">` +
+              `<div class="rt-wide-cover"><img src="${art}" alt="" loading="lazy"><div class="rt-play-fab">&#9654;</div></div>` +
+              `<div class="rt-wide-body"><div class="rt-wide-title">${escapeHtml(item.title)}</div><div class="rt-wide-sub">${escapeHtml(itemSub(item, 'Mix / Playlist'))}</div></div></div>`;
+          }
+        });
+        html += `</div></div>`;
+      } else if (styleMode === 1) {
+        html += `<div class="shelf-section"><div class="rt-shelf-hd"><span class="rt-shelf-title">${shelfTitle}</span><span class="rt-shelf-tag">Scroll &rarr;</span></div><div class="rt-sq-row">`;
+        items.slice(0, 14).forEach(item => {
+          const art = bestThumb(item.thumbnails);
+          const isArtist = !item.videoId && !item.playlistId && item.browseId && item.browseId.startsWith('UC');
+          if (item.videoId) {
+            const idx = allHomeTracks.length; allHomeTracks.push(item);
+            html += `<div class="rt-sq-card" id="row-${idx}" onclick="playTrack(${idx}, true)">` +
+              `<div class="rt-sq-art"><img src="${art}" alt="" loading="lazy"><div class="rt-play-fab">&#9654;</div></div>` +
+              `<div class="rt-sq-title">${escapeHtml(item.title)}</div><div class="rt-sq-sub">${escapeHtml(itemSub(item, 'Track'))}</div></div>`;
+          } else {
+            const pid = item.playlistId || item.browseId;
+            if (!pid) return;
+            html += `<div class="rt-sq-card${isArtist ? ' is-artist' : ''}" onclick="openPlaylist('${pid}', '${safeJs(item.title)}')">` +
+              `<div class="rt-sq-art${isArtist ? ' round' : ''}"><img src="${art}" alt="" loading="lazy">${isArtist ? '' : '<div class="rt-play-fab">&#9654;</div>'}</div>` +
+              `<div class="rt-sq-title">${escapeHtml(item.title)}</div><div class="rt-sq-sub">${escapeHtml(itemSub(item, isArtist ? 'Artist' : 'Album / Mix'))}</div></div>`;
+          }
+        });
+        html += `</div></div>`;
+      } else {
+        html += `<div class="shelf-section"><div class="rt-shelf-hd"><span class="rt-shelf-title">${shelfTitle}</span><span class="rt-shelf-tag">Collection</span></div><div class="rt-grid2">`;
+        items.slice(0, 6).forEach(item => {
+          const art = bestThumb(item.thumbnails);
+          if (item.videoId) {
+            const idx = allHomeTracks.length; allHomeTracks.push(item);
+            html += `<div class="rt-g2-card" id="row-${idx}" onclick="playTrack(${idx}, true)">` +
+              `<div class="rt-g2-art"><img src="${art}" alt="" loading="lazy"><div class="rt-play-fab">&#9654;</div></div>` +
+              `<div class="rt-g2-body"><div class="rt-wide-title">${escapeHtml(item.title)}</div><div class="rt-sq-sub">${escapeHtml(itemSub(item, 'Track'))}</div></div></div>`;
+          } else {
+            const pid = item.playlistId || item.browseId;
+            if (!pid) return;
+            html += `<div class="rt-g2-card" onclick="openPlaylist('${pid}', '${safeJs(item.title)}')">` +
+              `<div class="rt-g2-art"><img src="${art}" alt="" loading="lazy"><div class="rt-play-fab">&#9654;</div></div>` +
+              `<div class="rt-g2-body"><div class="rt-wide-title">${escapeHtml(item.title)}</div><div class="rt-sq-sub">${escapeHtml(itemSub(item, 'Playlist'))}</div></div></div>`;
           }
         });
         html += `</div></div>`;

@@ -100,7 +100,7 @@ object LocalBridgeServer {
                     sendJson(out, code, json)
                 }
                 path.startsWith("/api/video/stream/") -> serveVideoStream(out, path.removePrefix("/api/video/stream/"), headers["range"])
-                path.startsWith("/api/vproxy/") -> serveProxyUrl(out, path.removePrefix("/api/vproxy/"), headers["range"])
+                path.startsWith("/api/vproxy/") -> serveProxyUrl(out, path.removePrefix("/api/vproxy/"), headers["range"], method == "HEAD")
                 path == "/api/profile/upload_avatar" -> handleImageUpload(out, headers["content-type"] ?: "", bodyBytes, isAvatar = true)
                 path == "/api/stickers/upload" -> handleImageUpload(out, headers["content-type"] ?: "", bodyBytes, isAvatar = false)
                 path.startsWith("/assets/") -> serveAsset(ctx, out, path.removePrefix("/assets/"), mimeFor(path))
@@ -301,32 +301,100 @@ object LocalBridgeServer {
         } catch (_: Exception) {}
     }
 
-    private fun serveProxyUrl(out: OutputStream, token: String, rangeHeader: String?) {
+    private val streamHttp by lazy {
+        ReTubeApp.http.newBuilder()
+            .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    private fun serveProxyUrl(out: OutputStream, token: String, rangeHeader: String?, isHead: Boolean = false) {
         val item = proxyMap[token]
         if (item == null) { sendJson(out, 404, """{"error":"expired"}"""); return }
         val (url, ua, fallbackMime) = item
-        val rb = Request.Builder().url(url).header("User-Agent", ua)
-        if (!rangeHeader.isNullOrBlank()) rb.header("Range", rangeHeader)
+        val clen = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        var start = 0L
+        var reqEnd: Long? = null
+        if (!rangeHeader.isNullOrBlank()) {
+            val m = Regex("bytes=(\\d+)-(\\d*)").find(rangeHeader)
+            if (m != null) {
+                start = m.groupValues[1].toLongOrNull() ?: 0L
+                reqEnd = m.groupValues[2].toLongOrNull()
+            }
+        }
+        val chunkMax = 2L * 1024L * 1024L
+        val end: Long? = when {
+            reqEnd != null && clen > 0L -> minOf(reqEnd, clen - 1L)
+            reqEnd != null -> reqEnd
+            clen > 0L -> minOf(start + chunkMax - 1L, clen - 1L)
+            else -> null
+        }
+        val isGv = url.contains("googlevideo.com/videoplayback", ignoreCase = true)
+        val useQueryRange = isGv && end != null && end >= start
+
+        fun buildReq(queryRange: Boolean): Request {
+            val targetUrl = if (queryRange && end != null) {
+                val cleaned = url.replace(Regex("([?&])range=[^&]*&?"), "$1").trimEnd('&', '?')
+                val sep = if (cleaned.contains('?')) "&" else "?"
+                "${cleaned}${sep}range=${start}-${end}&rn=${proxySeq.incrementAndGet()}&rbuf=0"
+            } else url
+            val rb = Request.Builder().url(targetUrl).header("User-Agent", ua).header("Accept", "*/*")
+            if (!queryRange) {
+                if (end != null && end >= start) rb.header("Range", "bytes=$start-$end")
+                else if (!rangeHeader.isNullOrBlank()) rb.header("Range", rangeHeader)
+            }
+            return rb.build()
+        }
+
         try {
-            ReTubeApp.http.newCall(rb.build()).execute().use { resp ->
-                val status = resp.code
-                val ct = resp.header("Content-Type") ?: fallbackMime
-                val cl = resp.header("Content-Length")
-                val cr = resp.header("Content-Range")
+            var resp = streamHttp.newCall(buildReq(useQueryRange)).execute()
+            if (useQueryRange && resp.code !in 200..299) {
+                log("vproxy $token query-range HTTP ${resp.code}, retrying header Range")
+                resp.close()
+                resp = streamHttp.newCall(buildReq(false)).execute()
+            }
+            resp.use { r ->
+                val rawCode = r.code
+                if (rawCode !in 200..299) {
+                    log("vproxy $token failed HTTP $rawCode (clen=$clen, range=${rangeHeader ?: "none"})")
+                }
+                val ct = r.header("Content-Type")?.takeIf { !it.startsWith("text/") } ?: fallbackMime
+                val cl = r.header("Content-Length")?.toLongOrNull()
+                val cr = r.header("Content-Range")
+                val want206 = rawCode in 200..299 && (rawCode == 206 || !rangeHeader.isNullOrBlank() || (useQueryRange && clen > 0L))
+                val outCode = if (want206) 206 else rawCode
+                val outReason = when (outCode) { 206 -> "Partial Content"; 200 -> "OK"; 403 -> "Forbidden"; 404 -> "Not Found"; else -> "Error" }
                 val sb = StringBuilder()
-                sb.append("HTTP/1.1 $status ${if (status == 206) "Partial Content" else "OK"}\r\n")
+                sb.append("HTTP/1.1 $outCode $outReason\r\n")
                 sb.append("Content-Type: $ct\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n")
                 if (cl != null) sb.append("Content-Length: $cl\r\n")
-                if (cr != null) sb.append("Content-Range: $cr\r\n")
+                if (cr != null) {
+                    sb.append("Content-Range: $cr\r\n")
+                } else if (want206 && cl != null && cl > 0L) {
+                    val actualEnd = start + cl - 1L
+                    val total = if (clen > 0L) clen else actualEnd + 1L
+                    sb.append("Content-Range: bytes $start-$actualEnd/$total\r\n")
+                }
                 sb.append("\r\n")
                 out.write(sb.toString().toByteArray(Charsets.UTF_8))
-                resp.body?.byteStream()?.use { stream ->
-                    val buf = ByteArray(32768)
-                    while (true) { val n = stream.read(buf); if (n <= 0) break; out.write(buf, 0, n) }
+                if (!isHead && rawCode in 200..299) {
+                    r.body?.byteStream()?.use { stream ->
+                        val buf = ByteArray(65536)
+                        while (true) {
+                            val n = stream.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                        }
+                    }
                 }
                 out.flush()
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            val msg = e.message ?: e.javaClass.simpleName
+            if (!msg.contains("Broken pipe", true) && !msg.contains("Connection reset", true)) {
+                log("vproxy $token err: $msg")
+            }
+        }
     }
 
     private fun handleImageUpload(out: OutputStream, contentType: String, raw: ByteArray, isAvatar: Boolean) {

@@ -607,7 +607,11 @@ object InnerTube {
     }
 
 
+    private val videoPbCache = java.util.concurrent.ConcurrentHashMap<String, Pair<VideoPlayback, Long>>()
+
     suspend fun fetchVideoPlayback(videoId: String): VideoPlayback? {
+        val now = System.currentTimeMillis()
+        videoPbCache[videoId]?.let { (pb, exp) -> if (now < exp) return pb }
         ensureVisitorData()
         val clients = listOf(
             PlayerClient(
@@ -677,22 +681,35 @@ object InnerTube {
             }
 
             if (audios.isNotEmpty()) {
+                val bestByTag = LinkedHashMap<String, Pair<Long, VideoQuality>>()
                 adaptive.filter {
                     val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
                     (m.startsWith("video/mp4") || m.startsWith("video/webm")) && !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()
-                }.sortedByDescending {
-                    val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
-                    val h = (it["height"] as? JsonPrimitive)?.intOrNull ?: 0
-                    val fps = (it["fps"] as? JsonPrimitive)?.intOrNull ?: 30
-                    h * 1000 + fps * 10 + (if (m.startsWith("video/mp4")) 5 else 0)
                 }.forEach { f ->
                     val h = (f["height"] as? JsonPrimitive)?.intOrNull ?: return@forEach
                     val fps = (f["fps"] as? JsonPrimitive)?.intOrNull ?: 30
                     val u = (f["url"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
                     val m = (f["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "video/mp4"
+                    val br = (f["bitrate"] as? JsonPrimitive)?.longOrNull ?: 0L
+                    val codecBonus = when {
+                        m.contains("avc1", true) && h <= 1080 -> 30_000_000L
+                        m.contains("vp9", true) || m.contains("vp09", true) -> 20_000_000L
+                        m.contains("avc1", true) -> 15_000_000L
+                        m.contains("av01", true) -> 2_000_000L
+                        else -> 10_000_000L
+                    }
+                    val score = codecBonus + br
                     val tag = if (h >= 2160) "2160p 4K" else if (h >= 1440) "1440p 2K" else if (fps >= 50) "${h}p${fps}" else "${h}p"
-                    if (seenH.add(tag)) qualities.add(VideoQuality(tag, h, fps, u, true, m))
+                    val prev = bestByTag[tag]
+                    if (prev == null || score > prev.first) {
+                        bestByTag[tag] = score to VideoQuality(tag, h, fps, u, true, m)
+                    }
                 }
+                bestByTag.values.map { it.second }
+                    .sortedWith(compareByDescending<VideoQuality> { it.height }.thenByDescending { it.fps })
+                    .forEach { q ->
+                        if (seenH.add(q.label)) qualities.add(q)
+                    }
             }
             muxed.filter { !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
                 .sortedByDescending { (it["height"] as? JsonPrimitive)?.intOrNull ?: 0 }
@@ -705,8 +722,11 @@ object InnerTube {
                 }
 
             if (qualities.isNotEmpty()) {
-                LocalBridgeServer.log("Video ${c.label} OK ($videoId): ${qualities.size} qualities (${qualities.first().label}..${qualities.last().label})")
-                return VideoPlayback(videoId, title, author, chId, views, desc, c.ua, qualities, audios.take(2))
+                val topM = qualities.first().mime.substringAfter("codecs=", qualities.first().mime).take(22)
+                LocalBridgeServer.log("Video ${c.label} OK ($videoId): ${qualities.size} qualities (${qualities.first().label} [$topM]..${qualities.last().label})")
+                val pb = VideoPlayback(videoId, title, author, chId, views, desc, c.ua, qualities, audios.take(2))
+                videoPbCache[videoId] = pb to (System.currentTimeMillis() + 10L * 60L * 1000L)
+                return pb
             }
         }
         return null
