@@ -18,7 +18,7 @@ data class StreamResult(val url: String? = null, val userAgent: String? = null, 
 data class YtPlaylist(val id: String, val title: String, val subtitle: String = "", val thumb: String = "")
 data class HomeItem(val title: String, val subtitle: String, val thumb: String, val videoId: String? = null, val playlistId: String? = null, val browseId: String? = null)
 data class HomeShelf(val title: String, val items: List<HomeItem>)
-data class YtVideo(val id: String, val title: String, val author: String, val views: String, val duration: String, val thumb: String)
+data class YtVideo(val id: String, val title: String, val author: String, val views: String, val duration: String, val thumb: String, val avatar: String = "", val channelId: String = "")
 data class VideoQuality(val label: String, val height: Int, val fps: Int, val url: String, val adaptive: Boolean, val mime: String)
 data class VideoPlayback(val id: String, val title: String, val author: String, val channelId: String, val views: String, val description: String, val ua: String, val qualities: List<VideoQuality>, val audioUrls: List<Pair<String, String>>)
 
@@ -128,25 +128,54 @@ object InnerTube {
         return if (root == null) emptyList() else extractTracks(root).distinctBy { it.id }.take(30)
     }
 
-    private suspend fun browseTracksPaged(browseId: String, maxPages: Int = 6): List<Track> {
+    private fun findFirstNode(el: JsonElement?, key: String): JsonElement? {
+        when (el) {
+            is JsonObject -> {
+                el[key]?.let { return it }
+                for (v in el.values) findFirstNode(v, key)?.let { return it }
+            }
+            is JsonArray -> for (v in el) findFirstNode(v, key)?.let { return it }
+            else -> {}
+        }
+        return null
+    }
+
+    private fun findCommandContinuation(el: JsonElement?): String? {
+        when (el) {
+            is JsonObject -> {
+                val cmd = el["continuationCommand"] as? JsonObject
+                val tok = (cmd?.get("token") as? JsonPrimitive)?.contentOrNull
+                if (!tok.isNullOrBlank()) return tok
+                val ncd = el["nextContinuationData"] as? JsonObject
+                val tok2 = (ncd?.get("continuation") as? JsonPrimitive)?.contentOrNull
+                if (!tok2.isNullOrBlank()) return tok2
+                for (v in el.values) findCommandContinuation(v)?.let { return it }
+            }
+            is JsonArray -> for (v in el) findCommandContinuation(v)?.let { return it }
+            else -> {}
+        }
+        return null
+    }
+
+    private suspend fun browseTracksPaged(browseId: String, maxPages: Int = 8): List<Track> {
         val body = buildJsonObject { put("context", webRemixCtx()); put("browseId", browseId) }
         val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
         if (root == null) return emptyList()
+        val shelf = findFirstNode(root, "musicPlaylistShelfRenderer") ?: findFirstNode(root, "musicShelfRenderer") ?: root
         val all = mutableListOf<Track>()
-        all.addAll(extractTracks(root))
-        var cont = findContinuation(root)
+        all.addAll(extractTracks(shelf))
+        var cont = findCommandContinuation(shelf)
         var pages = 1
         while (!cont.isNullOrBlank() && pages < maxPages) {
             pages++
-            val enc = java.net.URLEncoder.encode(cont, "UTF-8")
-            val cBody = buildJsonObject { put("context", webRemixCtx()) }
-            val (nextRoot, _) = postJson(
-                "https://music.youtube.com/youtubei/v1/browse?ctoken=$enc&continuation=$enc&type=next&prettyPrint=false",
-                cBody, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00"
-            )
+            val cBody = buildJsonObject { put("context", webRemixCtx()); put("continuation", cont) }
+            val (nextRoot, _) = postJson("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", cBody, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
             if (nextRoot == null) break
-            all.addAll(extractTracks(nextRoot))
-            cont = findContinuation(nextRoot)
+            val items = findFirstNode(nextRoot, "continuationItems") ?: findFirstNode(nextRoot, "musicPlaylistShelfContinuation") ?: nextRoot
+            val added = extractTracks(items)
+            if (added.isEmpty()) break
+            all.addAll(added)
+            cont = findCommandContinuation(items)
         }
         return all.distinctBy { it.id }
     }
@@ -498,7 +527,10 @@ object InnerTube {
                         val views = runsText(v["shortViewCountText"] as? JsonObject).ifBlank { runsText(v["viewCountText"] as? JsonObject) }
                         val dur = runsText(v["lengthText"] as? JsonObject)
                         val thumb = bestThumb(v["thumbnail"] as? JsonObject).ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" }
-                        out.add(YtVideo(id, title, author.ifBlank { "YouTube" }, views, dur, thumb))
+                        val chRend = (v["channelThumbnailSupportedRenderers"] as? JsonObject)?.get("channelThumbnailWithLinkRenderer") as? JsonObject
+                        val av = bestThumb(chRend?.get("thumbnail") as? JsonObject).ifBlank { bestThumb(v["channelThumbnail"] as? JsonObject) }
+                        val chId = (((chRend?.get("navigationEndpoint") as? JsonObject)?.get("browseEndpoint") as? JsonObject)?.get("browseId") as? JsonPrimitive)?.contentOrNull ?: ""
+                        out.add(YtVideo(id, title, author.ifBlank { "YouTube" }, views, dur, thumb, av, chId))
                     }
                 }
                 (el["lockupViewModel"] as? JsonObject)?.let { lv ->
@@ -509,7 +541,9 @@ object InnerTube {
                     val rows = ((meta["metadata"] as? JsonObject)?.get("contentMetadataViewModel") as? JsonObject)?.get("metadataRows") as? JsonArray
                     val author = ((((rows?.getOrNull(0) as? JsonObject)?.get("metadataParts") as? JsonArray)?.firstOrNull() as? JsonObject)?.get("text") as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull ?: "YouTube"
                     val views = ((((rows?.getOrNull(1) as? JsonObject)?.get("metadataParts") as? JsonArray)?.firstOrNull() as? JsonObject)?.get("text") as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull ?: ""
-                    out.add(YtVideo(id, title, author, views, "", "https://i.ytimg.com/vi/$id/hqdefault.jpg"))
+                    val srcs = ((((meta["image"] as? JsonObject)?.get("decoratedAvatarViewModel") as? JsonObject)?.get("avatar") as? JsonObject)?.get("avatarViewModel") as? JsonObject)?.get("image")?.let { (it as? JsonObject)?.get("sources") as? JsonArray }
+                    val av = ((srcs?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull ?: ""
+                    out.add(YtVideo(id, title, author, views, "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", av, ""))
                 }
                 el.values.forEach { extractVideos(it, out) }
             }
@@ -576,23 +610,48 @@ object InnerTube {
     suspend fun fetchVideoPlayback(videoId: String): VideoPlayback? {
         ensureVisitorData()
         val clients = listOf(
-            Triple("ANDROID", "19.29.37", "com.google.android.youtube/19.29.37 (Linux; U; Android 14; en_US) gzip"),
-            Triple("IOS", "19.29.1", "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)")
+            PlayerClient(
+                "ANDROID_VR", "28", "1.65.10",
+                "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                buildJsonObject {
+                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.65.10")
+                    put("androidSdkVersion", 32); put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
+                    put("osName", "Android"); put("osVersion", "12L"); put("hl", "en"); put("gl", "US")
+                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                }
+            ),
+            PlayerClient(
+                "ANDROID_VR_PICO", "28", "1.73.21",
+                "com.google.android.apps.youtube.vr.oculus/1.73.21 (Linux; U; Android 10; A8110) gzip",
+                buildJsonObject {
+                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.73.21")
+                    put("androidSdkVersion", 29); put("deviceMake", "Pico"); put("deviceModel", "A8110")
+                    put("osName", "Android"); put("osVersion", "10"); put("hl", "en"); put("gl", "US")
+                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                }
+            ),
+            PlayerClient(
+                "VISIONOS", "101", "0.1",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+                buildJsonObject {
+                    put("clientName", "VISIONOS"); put("clientVersion", "0.1")
+                    put("deviceMake", "Apple"); put("deviceModel", "RealityDevice14,1")
+                    put("osName", "visionOS"); put("osVersion", "1.3.21O771"); put("hl", "en"); put("gl", "US")
+                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                }
+            )
         )
-        for ((name, ver, ua) in clients) {
+        for (c in clients) {
             val body = buildJsonObject {
                 put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true)
-                put("context", buildJsonObject {
-                    put("client", buildJsonObject {
-                        put("clientName", name); put("clientVersion", ver)
-                        put("hl", "en"); put("gl", "US")
-                        if (name == "ANDROID") put("androidSdkVersion", 34)
-                        if (visitorData.isNotBlank()) put("visitorData", visitorData)
-                    })
-                })
+                put("context", buildJsonObject { put("client", c.clientObj) })
             }
-            val (root, _) = postJson("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, ua, "https://www.youtube.com", if (name == "ANDROID") "3" else "5", ver)
-            val sd = root?.get("streamingData") as? JsonObject ?: continue
+            val (root, err) = postJson("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, c.ua, "https://www.youtube.com", c.id, c.version)
+            val sd = root?.get("streamingData") as? JsonObject
+            if (sd == null) {
+                LocalBridgeServer.log("Video ${c.label} failed ($videoId): ${err ?: "no streamingData"}")
+                continue
+            }
             val vd = root["videoDetails"] as? JsonObject
             val title = (vd?.get("title") as? JsonPrimitive)?.contentOrNull ?: "YouTube Video"
             val author = (vd?.get("author") as? JsonPrimitive)?.contentOrNull ?: "YouTube"
@@ -607,7 +666,7 @@ object InnerTube {
 
             val audios = adaptive.filter {
                 val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
-                m.startsWith("audio/") && (it["url"] as? JsonPrimitive)?.contentOrNull != null
+                m.startsWith("audio/") && !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()
             }.sortedByDescending {
                 val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
                 (if (m.contains("mp4a")) 1_000_000 else 0) + ((it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0)
@@ -617,13 +676,15 @@ object InnerTube {
                 u to m
             }
 
-            // Adaptive video tracks (up to 4K / 2K / 1080p60 / 720p60) when audio is available
             if (audios.isNotEmpty()) {
                 adaptive.filter {
                     val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
-                    m.startsWith("video/mp4") && (it["url"] as? JsonPrimitive)?.contentOrNull != null
+                    (m.startsWith("video/mp4") || m.startsWith("video/webm")) && !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()
                 }.sortedByDescending {
-                    ((it["height"] as? JsonPrimitive)?.intOrNull ?: 0) * 100 + ((it["fps"] as? JsonPrimitive)?.intOrNull ?: 30)
+                    val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
+                    val h = (it["height"] as? JsonPrimitive)?.intOrNull ?: 0
+                    val fps = (it["fps"] as? JsonPrimitive)?.intOrNull ?: 30
+                    h * 1000 + fps * 10 + (if (m.startsWith("video/mp4")) 5 else 0)
                 }.forEach { f ->
                     val h = (f["height"] as? JsonPrimitive)?.intOrNull ?: return@forEach
                     val fps = (f["fps"] as? JsonPrimitive)?.intOrNull ?: 30
@@ -633,8 +694,7 @@ object InnerTube {
                     if (seenH.add(tag)) qualities.add(VideoQuality(tag, h, fps, u, true, m))
                 }
             }
-            // Muxed fallback formats (360p / 720p with built-in audio)
-            muxed.filter { (it["url"] as? JsonPrimitive)?.contentOrNull != null }
+            muxed.filter { !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
                 .sortedByDescending { (it["height"] as? JsonPrimitive)?.intOrNull ?: 0 }
                 .forEach { f ->
                     val h = (f["height"] as? JsonPrimitive)?.intOrNull ?: 360
@@ -645,10 +705,10 @@ object InnerTube {
                 }
 
             if (qualities.isNotEmpty()) {
-                return VideoPlayback(videoId, title, author, chId, views, desc, ua, qualities, audios.take(2))
+                LocalBridgeServer.log("Video ${c.label} OK ($videoId): ${qualities.size} qualities (${qualities.first().label}..${qualities.last().label})")
+                return VideoPlayback(videoId, title, author, chId, views, desc, c.ua, qualities, audios.take(2))
             }
         }
         return null
     }
-
 }

@@ -370,7 +370,7 @@ class BridgeApi(private val ctx: Context) {
     private fun videoJson(v: YtVideo) = buildJsonObject {
         put("id", v.id); put("title", v.title); put("author", v.author)
         put("views", v.views); put("duration", v.duration); put("thumb", v.thumb)
-        put("published", ""); put("channelId", ""); put("avatar", "")
+        put("published", ""); put("channelId", v.channelId); put("avatar", v.avatar)
     }
 
     suspend fun dispatchMyTube(method: String, path: String, q: Map<String, String>, bodyStr: String): Pair<Int, String> {
