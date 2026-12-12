@@ -4279,6 +4279,7 @@
         audio.src = currentAudioUrl;
         audio.playbackRate = speeds[speedIdx];
         audio.muted = video.muted;
+        audio.volume = video.volume;
         audio.loop = isLoop;
         if (t > 0.5) {
           audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = t; } catch (e) {} }, { once: true });
@@ -5108,7 +5109,7 @@
     video.addEventListener('pause', () => { if (!waitingBoth) { setPlayIcon(false); notifyParentWatching(false); if (currentVideoId && video.currentTime >= 5) reportWatchHistory(false); } showControls(); });
 
     video.addEventListener('timeupdate', () => {
-      if (isAdaptive && !video.paused && !audio.paused && !isHolding2x && !waitingBoth) {
+      if (isAdaptive && !video.paused && !audio.paused && !isHolding2x && !waitingBoth && video.readyState >= 3) {
         const diff = video.currentTime - audio.currentTime;
         const base = speeds[speedIdx];
         if (Math.abs(diff) > 1.5 && Date.now() - lastSync > 3000) {
