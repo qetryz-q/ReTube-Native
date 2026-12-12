@@ -420,7 +420,7 @@
   .big-cover-frame { width: 210px; height: 210px; margin: 2px auto 10px auto; border: 3px inset #6E8F6E; background: #122212; }
   .big-cover-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .lyrics-panel, .queue-panel { width: 100%; height: 212px; margin: 2px auto 10px auto; border: 2px inset #5C7A5C; background: #0F1F0F; color: #66FF66; font-family: "Courier New", monospace; font-size: 11px; line-height: 1.45; padding: 8px; overflow-y: auto; text-align: left; white-space: pre-wrap; display: none; }
-  .queue-panel { background: #FFFFFF; color: #000; font-family: Verdana, sans-serif; padding: 4px; white-space: normal; }
+  .queue-panel { background: var(--bg-box); color: var(--text-main); border-color: var(--border-main); font-family: Verdana, sans-serif; padding: 4px; white-space: normal; }
   .lyric-line { padding: 3px 5px; border-radius: 2px; color: #3D8B3D; cursor: pointer; }
   .lyric-line:hover { color: #88FF88; background: rgba(102,255,102,0.08); }
   .lyric-line.active-line { color: #FFFF66; background: #1E3F1E; font-weight: bold; border-left: 3px solid #66FF66; }
@@ -5599,13 +5599,22 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     try {
       const data = await (await fetch('/mt/api/video/' + encodeURIComponent(tr.videoId) + '?q=720')).json();
       const qs = (data && data.qualities) || [];
-      const pick = qs.find(q => q.height <= 720 && q.height >= 360) || qs[0];
+      const pick = qs.find(q => q.height <= 480 && q.height >= 360) || qs.find(q => q.height <= 720) || qs[0];
       if (!pick || !pick.url) { if (stEl) stEl.textContent = 'Video unavailable for this track'; return; }
+      vidEl.oncanplay = null;
       vidEl.src = pick.url;
       vidEl.muted = true;
+      let syncedOnce = false;
       vidEl.oncanplay = () => {
+        if (syncedOnce) return;
+        syncedOnce = true;
+        vidEl.oncanplay = null;
         if (stEl) stEl.style.display = 'none';
-        try { vidEl.currentTime = audio.currentTime || 0; if (!audio.paused) vidEl.play().catch(()=>{}); } catch(e){}
+        try {
+          const target = audio.currentTime || 0;
+          if (Math.abs((vidEl.currentTime || 0) - target) > 0.6) vidEl.currentTime = target;
+          if (!audio.paused) vidEl.play().catch(()=>{});
+        } catch(e){}
       };
       vidEl.load();
     } catch (e) {
@@ -5631,8 +5640,8 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   function renderQueuePanel() {
     const qBox = document.getElementById('pview-queue');
     if (!currentTracks.length) { qBox.innerHTML = 'Queue is empty.'; return; }
-    qBox.innerHTML = `<div style="padding:3px; background:#EEF4FA; border-bottom:1px solid #99B3D1; font-size:10px; display:flex; justify-content:space-between;"><span>Queue (${currentTracks.length})</span><span>Auto-Radio: <b>${isAutoRadio ? 'ON' : 'OFF'}</b></span></div>` +
-      currentTracks.map((t, i) => `<div style="padding:4px; border-bottom:1px solid #DDD; background:${i===currentIndex?'#FFF8CC':'#FFF'}; cursor:pointer; font-size:10px;" onclick="playTrack(${i}, false)"><b>${i+1}. ${escapeHtml(t.title)}</b> — <span style="color:#555;">${escapeHtml((t.artists||[]).map(a=>a.name).join(', '))}</span></div>`).join('');
+    qBox.innerHTML = `<div style="padding:6px 8px; background:var(--bg-alt); color:var(--text-main); border-bottom:1px solid var(--border-main); font-size:11px; display:flex; justify-content:space-between;"><span>Queue (${currentTracks.length})</span><span>Auto-Radio: <b>${isAutoRadio ? 'ON' : 'OFF'}</b></span></div>` +
+      currentTracks.map((t, i) => `<div style="padding:6px 8px; border-bottom:1px solid var(--border-main); background:${i===currentIndex?'var(--bg-alt)':'transparent'}; color:${i===currentIndex?'var(--text-link)':'var(--text-main)'}; cursor:pointer; font-size:11px; text-align:left;" onclick="playTrack(${i}, false)"><b>${i+1}. ${escapeHtml(t.title)}</b> — <span style="opacity:.7;">${escapeHtml((t.artists||[]).map(a=>a.name).join(', '))}</span></div>`).join('');
   }
 
   // === СИНХРОНИЗИРОВАННЫЙ ТЕКСТ ПЕСНИ ===
@@ -7920,7 +7929,10 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     let headerHtml = '';
     if (meta) {
       const cover = bestThumb(meta.thumbnails, valid[0] ? valid[0].videoId : "") || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='104' height='104'%3E%3Crect width='104' height='104' fill='%236E99C9'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23FFF' font-family='Arial' font-size='36'%3E%E2%99%AB%3C/text%3E%3C/svg%3E";
-      headerHtml = `<div class="playlist-banner"><img class="pl-big-cover" src="${cover}" alt=""><div style="flex:1; min-width:0;"><div style="font-size:16px; font-weight:bold; color:var(--text-link);">${escapeHtml(meta.title)}</div><div style="font-size:10px; margin:4px 0 8px 0;">${escapeHtml(meta.description || '')} • <b>${valid.length} tracks</b></div><div style="display:flex; gap:6px;"><button class="btn-green" onclick="playTrack(0, true)">&#9654; Play All</button><button class="btn-classic" onclick="shufflePlay()">&#8646; Shuffle</button><button class="btn-classic" id="saveAllBtn" onclick="saveAllOffline()">&#8595; Save All</button></div></div></div>`;
+      const savedCnt = valid.filter(t => window._savedOfflineIds && window._savedOfflineIds.has(t.videoId)).length;
+      const savedBadge = (currentTab !== 'offline' && savedCnt > 0) ? ` • <span style="color:#1db954;font-weight:bold;">✓ ${savedCnt}/${valid.length} saved</span>` : '';
+      const saveBtnLbl = (savedCnt >= valid.length && valid.length > 0) ? `✓ Saved (${valid.length}/${valid.length})` : (savedCnt > 0 ? `↓ Save Rest (${savedCnt}/${valid.length})` : '↓ Save All');
+      headerHtml = `<div class="playlist-banner"><img class="pl-big-cover" src="${cover}" alt=""><div style="flex:1; min-width:0;"><div style="font-size:16px; font-weight:bold; color:var(--text-link);">${escapeHtml(meta.title)}</div><div style="font-size:10px; margin:4px 0 8px 0;">${escapeHtml(meta.description || '')} • <b>${valid.length} tracks</b>${savedBadge}</div><div style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn-green" onclick="playTrack(0, true)">&#9654; Play All</button><button class="btn-classic" onclick="shufflePlay()">&#8646; Shuffle</button><button class="btn-classic" id="saveAllBtn" onclick="saveAllOffline()">${saveBtnLbl}</button></div></div></div>`;
     }
 
     area.innerHTML = headerHtml + valid.map((t, idx) => {
@@ -9096,15 +9108,36 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
         if (pv && pv.style.display !== 'none') loadMusicClipForCurrent();
       });
     }
+    window.rtTogglePauseDl = async function(paused) {
+      await fetch(paused ? '/api/offline/resume' : '/api/offline/pause', { method: 'POST' }).catch(()=>{});
+    };
+    window.rtCancelDl = async function() {
+      await fetch('/api/offline/cancel', { method: 'POST' }).catch(()=>{});
+      const b = document.getElementById('rtOfflineProgressBox'); if (b) b.remove();
+      window._hadActiveMusicDl = false; window._prevActiveMusicCount = 0;
+    };
+    fetch('/api/offline/list').then(r=>r.json()).then(list=>{
+      if (Array.isArray(list)) window._savedOfflineIds = new Set(list.map(t=>t.videoId));
+    }).catch(()=>{});
     setInterval(async () => {
-      if (typeof currentTab === 'undefined' || currentTab !== 'offline') return;
+      let box = document.getElementById('rtOfflineProgressBox');
+      if (typeof currentTab === 'undefined' || currentTab !== 'offline') {
+        if (box) box.style.display = 'none';
+        return;
+      }
       try {
-        const active = await (await fetch('/api/offline/progress')).json();
+        const res = await (await fetch('/api/offline/progress')).json();
+        const active = Array.isArray(res) ? res : (res && Array.isArray(res.jobs) ? res.jobs : []);
+        const paused = !!(res && res.paused);
         const area = document.getElementById('contentArea');
         if (!area) return;
-        let box = document.getElementById('rtOfflineProgressBox');
-        if (!Array.isArray(active) || !active.length) {
-          if (box) { box.remove(); if (window._hadActiveMusicDl) { window._hadActiveMusicDl = false; loadOfflineSaved(); } }
+        if (!active.length) {
+          if (box) box.remove();
+          if (window._hadActiveMusicDl) {
+            window._hadActiveMusicDl = false; window._prevActiveMusicCount = 0;
+            fetch('/api/offline/list').then(r=>r.json()).then(l=>{ if(Array.isArray(l)) window._savedOfflineIds = new Set(l.map(t=>t.videoId)); }).catch(()=>{});
+            loadOfflineSaved();
+          }
           return;
         }
         window._hadActiveMusicDl = true;
@@ -9112,15 +9145,27 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
           box = document.createElement('div');
           box.id = 'rtOfflineProgressBox';
           box.style.cssText = 'margin-bottom:10px;padding:10px;border:1px solid var(--border-main);background:var(--bg-box);border-radius:var(--rt-r);';
-          area.prepend(box);
+          area.parentNode.insertBefore(box, area);
         }
-        if (window._prevActiveMusicCount && active.length < window._prevActiveMusicCount) { loadOfflineSaved(); }
+        box.style.display = 'block';
+        if (window._prevActiveMusicCount && active.length < window._prevActiveMusicCount) {
+          fetch('/api/offline/list').then(r=>r.json()).then(l=>{
+            if (Array.isArray(l)) {
+              window._savedOfflineIds = new Set(l.map(t=>t.videoId));
+              const dn = document.getElementById('dirStatusNotice');
+              if (dn) dn.innerHTML = dn.innerHTML.replace(/Файлов в папке: <b>\d+<\/b>/, 'Файлов в папке: <b>' + l.length + '</b>');
+            }
+          }).catch(()=>{});
+        }
         window._prevActiveMusicCount = active.length;
         const dlNow = active.filter(j => j.status === 'downloading');
         const dlQ = active.filter(j => j.status !== 'downloading');
-        box.innerHTML = '<div style="font-weight:bold;font-size:12px;margin-bottom:6px;color:var(--text-link);">Downloading in background (' + dlNow.length + ' active' + (dlQ.length ? ', ' + dlQ.length + ' queued' : '') + ')</div>' +
+        box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap;">' +
+          '<div style="font-weight:bold;font-size:12px;color:var(--text-link);">' + (paused ? '⏸ Paused' : 'Downloading in background') + ' (' + dlNow.length + ' active' + (dlQ.length ? ', ' + dlQ.length + ' queued' : '') + ')</div>' +
+          '<div style="display:flex;gap:6px;"><button class="btn-classic" style="padding:3px 9px;font-size:11px;" onclick="rtTogglePauseDl(' + paused + ')">' + (paused ? '▶ Resume' : '⏸ Pause') + '</button>' +
+          '<button class="btn-classic" style="padding:3px 9px;font-size:11px;color:#d9534f;" onclick="rtCancelDl()">✕ Stop</button></div></div>' +
           dlNow.map(j => '<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span>' + escapeHtml(j.title) + '</span><b>' + (j.percent||0) + '%</b></div><div style="height:6px;background:var(--bg-alt);border-radius:99px;overflow:hidden;"><div style="height:100%;width:' + (j.percent||0) + '%;background:var(--text-link);transition:width .25s;"></div></div></div>').join('') +
-          (dlQ.length ? '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Queued: ' + dlQ.slice(0, 3).map(j => escapeHtml(j.title)).join(', ') + (dlQ.length > 3 ? ' +' + (dlQ.length - 3) + ' more' : '') + '</div>' : '');
+          (dlQ.length ? '<div style="font-size:11px;opacity:.75;margin-top:4px;">Queued: ' + dlQ.slice(0, 3).map(j => escapeHtml(j.title)).join(', ') + (dlQ.length > 3 ? ' +' + (dlQ.length - 3) + ' more' : '') + '</div>' : '');
       } catch (e) {}
     }, 900);
   })();

@@ -125,14 +125,21 @@ object LocalBridgeServer {
         }
     }
 
-    private fun resolveCached(vid: String): Pair<String, String>? {
-        val now = System.currentTimeMillis()
-        streamCache[vid]?.let { (u, ua, exp) -> if (now < exp) return u to ua }
-        val res = runBlocking { InnerTube.resolveAudioUrl(vid) }
-        val u = res.url ?: return null
-        val ua = res.userAgent ?: "Mozilla/5.0"
-        streamCache[vid] = Triple(u, ua, now + 90L * 60L * 1000L)
-        return u to ua
+    private val resolveLocks = ConcurrentHashMap<String, Any>()
+    private val streamClientTag = ConcurrentHashMap<String, String>()
+
+    private fun resolveCached(vid: String, forceFresh: Boolean = false, skipClients: Set<String> = emptySet()): Pair<String, String>? {
+        val lock = resolveLocks.computeIfAbsent(vid) { Any() }
+        synchronized(lock) {
+            val now = System.currentTimeMillis()
+            if (!forceFresh) { streamCache[vid]?.let { (u, ua, exp) -> if (now < exp) return u to ua } }
+            val res = runBlocking { InnerTube.resolveAudioUrl(vid, skipClients) }
+            val u = res.url ?: return null
+            val ua = res.userAgent ?: "Mozilla/5.0"
+            streamCache[vid] = Triple(u, ua, now + 90L * 60L * 1000L)
+            res.error?.let { streamClientTag[vid] = it }
+            return u to ua
+        }
     }
 
     private fun serveStream(ctx: Context, out: OutputStream, vid: String, rangeHeader: String?, isHead: Boolean = false) {
@@ -169,10 +176,17 @@ object LocalBridgeServer {
                 return
             } catch (_: Exception) {}
         }
-        val resolved = resolveCached(vid)
-        if (resolved == null) { sendJson(out, 502, """{"error":"Stream resolve failed"}"""); return }
-        val (url, ua) = resolved
-        streamChunkedUrl(out, "aud:$vid", url, ua, "audio/mp4", rangeHeader, isHead, 2L * 1024L * 1024L)
+        val triedClients = mutableSetOf<String>()
+        for (attempt in 0..2) {
+            val resolved = resolveCached(vid, forceFresh = (attempt > 0), skipClients = triedClients)
+            if (resolved == null) break
+            val (url, ua) = resolved
+            val ok = streamChunkedUrl(out, "aud:$vid", url, ua, "audio/mp4", rangeHeader, isHead, 512L * 1024L, allowRetry = (attempt < 2))
+            if (ok) return
+            streamClientTag[vid]?.let { triedClients.add(it) }
+            streamCache.remove(vid)
+        }
+        sendJson(out, 502, """{"error":"Stream resolve failed"}""")
     }
 
     private fun serveImgProxy(out: OutputStream, url: String) {
@@ -299,8 +313,9 @@ object LocalBridgeServer {
         fallbackMime: String,
         rangeHeader: String?,
         isHead: Boolean,
-        chunkSize: Long
-    ) {
+        chunkSize: Long,
+        allowRetry: Boolean = false
+    ): Boolean {
         val clen = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         var start = 0L
         var reqEnd: Long? = null
@@ -330,8 +345,9 @@ object LocalBridgeServer {
                     if (firstResp.code !in 200..299) {
                         log("stream $tag chunk0 HTTP ${firstResp.code} (clen=$clen)")
                         if (tag.startsWith("aud:")) streamCache.remove(tag.removePrefix("aud:"))
+                        if (allowRetry) return false
                         sendJson(out, firstResp.code, """{"error":"upstream ${firstResp.code}"}""")
-                        return
+                        return true
                     }
                     val ct = firstResp.header("Content-Type")?.takeIf { !it.startsWith("text/") } ?: fallbackMime
                     val isPartial = !rangeHeader.isNullOrBlank() || start > 0L || finalEnd < clen - 1L
@@ -342,7 +358,7 @@ object LocalBridgeServer {
                     if (isPartial) sb.append("Content-Range: bytes $start-$finalEnd/$clen\r\n")
                     sb.append("Connection: close\r\n\r\n")
                     out.write(sb.toString().toByteArray(Charsets.UTF_8))
-                    if (isHead) { out.flush(); return }
+                    if (isHead) { out.flush(); return true }
 
                     val buf = ByteArray(65536)
                     var written = 0L
@@ -363,7 +379,7 @@ object LocalBridgeServer {
                         streamHttp.newCall(buildHeaderRangeReq(pos, cEnd)).execute().use { cr ->
                             if (cr.code !in 200..299) {
                                 log("stream $tag chunk@$pos HTTP ${cr.code}")
-                                return
+                                return true
                             }
                             cr.body?.byteStream()?.use { stream ->
                                 while (true) {
@@ -379,13 +395,13 @@ object LocalBridgeServer {
                         pos += got
                     }
                 }
-                return
+                return true
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
                 if (!msg.contains("Broken pipe", true) && !msg.contains("Connection reset", true) && !msg.contains("Socket closed", true)) {
                     log("stream $tag err: $msg")
                 }
-                return
+                return true
             }
         }
 
@@ -394,6 +410,7 @@ object LocalBridgeServer {
         try {
             streamHttp.newCall(rb.build()).execute().use { r ->
                 val rawCode = r.code
+                if (rawCode !in 200..299 && allowRetry) return false
                 val ct = r.header("Content-Type")?.takeIf { !it.startsWith("text/") } ?: fallbackMime
                 val cl = r.header("Content-Length")
                 val cr = r.header("Content-Range")
@@ -418,6 +435,7 @@ object LocalBridgeServer {
                 log("stream $tag fallback err: $msg")
             }
         }
+        return true
     }
 
     private fun handleImageUpload(out: OutputStream, contentType: String, raw: ByteArray, isAvatar: Boolean) {

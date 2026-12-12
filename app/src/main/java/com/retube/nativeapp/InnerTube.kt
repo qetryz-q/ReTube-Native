@@ -235,27 +235,16 @@ object InnerTube {
 
     private data class PlayerClient(val label: String, val id: String, val version: String, val ua: String, val clientObj: JsonObject)
 
-    suspend fun resolveAudioUrl(videoId: String): StreamResult {
+    suspend fun resolveAudioUrl(videoId: String, skipClients: Set<String> = emptySet()): StreamResult {
         ensureVisitorData()
         val clients = listOf(
             PlayerClient(
-                "VISIONOS", "101", "0.1",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                "ANDROID_VR_171", "28", "1.71.26",
+                "com.google.android.apps.youtube.vr.oculus/1.71.26 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
                 buildJsonObject {
-                    put("clientName", "VISIONOS"); put("clientVersion", "0.1")
-                    put("deviceMake", "Apple"); put("deviceModel", "RealityDevice14,1")
-                    put("osName", "visionOS"); put("osVersion", "26.0")
-                    put("hl", "en"); put("gl", "US")
-                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
-                }
-            ),
-            PlayerClient(
-                "ANDROID_VR_PICO", "28", "1.73.21",
-                "com.google.android.apps.youtube.vr.oculus/1.73.21 (Linux; U; Android 10; A8110) gzip",
-                buildJsonObject {
-                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.73.21")
-                    put("androidSdkVersion", 29); put("deviceMake", "Pico"); put("deviceModel", "A8110")
-                    put("osName", "Android"); put("osVersion", "10")
+                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.71.26")
+                    put("androidSdkVersion", 32); put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
+                    put("osName", "Android"); put("osVersion", "12L")
                     put("hl", "en"); put("gl", "US")
                     if (visitorData.isNotBlank()) put("visitorData", visitorData)
                 }
@@ -281,8 +270,19 @@ object InnerTube {
                     put("hl", "en"); put("gl", "US")
                     if (visitorData.isNotBlank()) put("visitorData", visitorData)
                 }
+            ),
+            PlayerClient(
+                "ANDROID_VR_PICO", "28", "1.73.21",
+                "com.google.android.apps.youtube.vr.oculus/1.73.21 (Linux; U; Android 10; A8110) gzip",
+                buildJsonObject {
+                    put("clientName", "ANDROID_VR"); put("clientVersion", "1.73.21")
+                    put("androidSdkVersion", 29); put("deviceMake", "Pico"); put("deviceModel", "A8110")
+                    put("osName", "Android"); put("osVersion", "10")
+                    put("hl", "en"); put("gl", "US")
+                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                }
             )
-        )
+        ).filterNot { it.label in skipClients }
         val errors = mutableListOf<String>()
         for (c in clients) {
             val body = buildJsonObject {
@@ -304,32 +304,34 @@ object InnerTube {
             val audioCandidates = allFormats
                 .filter { ((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").startsWith("audio/") }
                 .filter { !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
-            val bestAudio = audioCandidates
-                .filter { ((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").contains("mp4", true) }
-                .maxByOrNull { (it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0 }
-                ?: audioCandidates.maxByOrNull { (it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0 }
-                ?: allFormats.firstOrNull { !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
-            val url = (bestAudio?.get("url") as? JsonPrimitive)?.contentOrNull
-            if (!url.isNullOrBlank()) {
+            val orderedUrls = buildList {
+                audioCandidates.filter { ((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").contains("mp4", true) }
+                    .maxByOrNull { (it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0 }
+                    ?.let { (it["url"] as? JsonPrimitive)?.contentOrNull }?.let(::add)
+                audioCandidates.filter { !((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").contains("mp4", true) }
+                    .maxByOrNull { (it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0 }
+                    ?.let { (it["url"] as? JsonPrimitive)?.contentOrNull }?.let(::add)
+                allFormats.firstOrNull { !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
+                    ?.let { (it["url"] as? JsonPrimitive)?.contentOrNull }?.let(::add)
+            }.distinct()
+            for (url in orderedUrls) {
                 val probeCode = withContext(Dispatchers.IO) {
                     runCatching {
-                        val pr = Request.Builder().url(url)
-                            .header("User-Agent", c.ua)
-                            .header("Range", "bytes=0-1023")
-                            .build()
+                        val pr = Request.Builder().url(url).header("User-Agent", c.ua).header("Range", "bytes=0-65535").build()
                         ReTubeApp.http.newCall(pr).execute().use { it.code }
                     }.getOrDefault(0)
                 }
                 if (probeCode in 200..299) {
                     LocalBridgeServer.log("Audio ${c.label} OK ($videoId, probe=$probeCode)")
-                    return StreamResult(url = url, userAgent = c.ua)
+                    return StreamResult(url = url, userAgent = c.ua, error = c.label)
                 }
-                LocalBridgeServer.log("Audio ${c.label} probe HTTP $probeCode ($videoId), trying next client")
+                LocalBridgeServer.log("Audio ${c.label} probe HTTP $probeCode ($videoId), trying next")
                 errors.add("${c.label}:HTTP $probeCode")
-                continue
             }
-            val reason = (ps?.get("reason") as? JsonPrimitive)?.contentOrNull ?: "no direct url"
-            errors.add("${c.label}:$status($reason)")
+            if (orderedUrls.isEmpty()) {
+                val reason = (ps?.get("reason") as? JsonPrimitive)?.contentOrNull ?: "no direct url"
+                errors.add("${c.label}:$status($reason)")
+            }
         }
         return StreamResult(error = errors.joinToString(" | "))
     }

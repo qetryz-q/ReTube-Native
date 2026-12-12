@@ -33,6 +33,25 @@ object OfflineManager {
     private val jobSeq = AtomicInteger(0)
 
     private val bgExec = java.util.concurrent.Executors.newFixedThreadPool(2)
+    @Volatile var isPaused: Boolean = false
+        private set
+    private val cancelGen = AtomicInteger(0)
+
+    fun pauseDownloads(ctx: Context) {
+        isPaused = true
+        notifyProgress(ctx.applicationContext, "Paused (${batchDone.get()}/${batchTotal.get()})", 0, false, force = true)
+    }
+    fun resumeDownloads(ctx: Context) {
+        isPaused = false
+        notifyProgress(ctx.applicationContext, "Resuming...", 0, false, force = true)
+    }
+    fun cancelDownloads(ctx: Context) {
+        cancelGen.incrementAndGet()
+        isPaused = false
+        jobs.values.filter { it.kind == "music" && (it.status == "downloading" || it.status == "queued") }.forEach { it.status = "cancelled" }
+        activeCount.set(0); batchTotal.set(0); batchDone.set(0)
+        runCatching { ensureChannel(ctx.applicationContext).cancel(NOTIF_ID) }
+    }
 
     fun getJob(jobId: String): DownloadJob? = jobs[jobId]
     fun activeJobs(kind: String): List<DownloadJob> = jobs.values
@@ -55,13 +74,17 @@ object OfflineManager {
             t to j
         }
         notifyProgress(appCtx, queuedJobs.first().first.title, 0, false, force = true)
+        isPaused = false
+        val myGen = cancelGen.get()
         queuedJobs.forEach { (t, j) ->
-            bgExec.submit { kotlinx.coroutines.runBlocking { runQueuedTrack(appCtx, t, j) } }
+            bgExec.submit { kotlinx.coroutines.runBlocking { runQueuedTrack(appCtx, t, j, myGen) } }
         }
         return toQueue.size
     }
 
-    private suspend fun runQueuedTrack(ctx: Context, track: Track, mJob: DownloadJob) {
+    private suspend fun runQueuedTrack(ctx: Context, track: Track, mJob: DownloadJob, myGen: Int) {
+        while (isPaused && myGen == cancelGen.get()) { Thread.sleep(300) }
+        if (myGen != cancelGen.get() || mJob.status == "cancelled") return
         mJob.status = "downloading"; mJob.percent = 2
         val tmp = File(offlineDir(ctx), "${track.id}.part")
         val dst = File(offlineDir(ctx), "${track.id}.m4a")
@@ -76,6 +99,8 @@ object OfflineManager {
                 val buf = ByteArray(32768)
                 FileOutputStream(tmp).use { fos ->
                     while (!done && (totalBytes < 0 || offset < totalBytes)) {
+                        while (isPaused && myGen == cancelGen.get()) { Thread.sleep(300) }
+                        if (myGen != cancelGen.get()) throw Exception("Cancelled")
                         val end = if (totalBytes > 0) minOf(offset + chunkSize - 1, totalBytes - 1) else (offset + chunkSize - 1)
                         val req = Request.Builder().url(url).header("User-Agent", ua).header("Range", "bytes=$offset-$end").build()
                         ReTubeApp.http.newCall(req).execute().use { resp ->

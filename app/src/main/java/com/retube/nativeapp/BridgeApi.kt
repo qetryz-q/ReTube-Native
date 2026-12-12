@@ -390,15 +390,21 @@ class BridgeApi(private val ctx: Context) {
             }
             path == "/api/offline/progress" -> {
                 val active = OfflineManager.activeJobs("music")
-                200 to buildJsonArray {
-                    active.forEach { j ->
-                        add(buildJsonObject {
-                            put("id", j.videoId); put("title", j.title); put("artist", j.author)
-                            put("percent", j.percent); put("status", j.status)
-                        })
-                    }
+                200 to buildJsonObject {
+                    put("paused", OfflineManager.isPaused)
+                    put("jobs", buildJsonArray {
+                        active.forEach { j ->
+                            add(buildJsonObject {
+                                put("id", j.videoId); put("title", j.title); put("artist", j.author)
+                                put("percent", j.percent); put("status", j.status)
+                            })
+                        }
+                    })
                 }.toString()
             }
+            path == "/api/offline/pause" -> { OfflineManager.pauseDownloads(ctx); 200 to """{"ok":true,"paused":true}""" }
+            path == "/api/offline/resume" -> { OfflineManager.resumeDownloads(ctx); 200 to """{"ok":true,"paused":false}""" }
+            path == "/api/offline/cancel" -> { OfflineManager.cancelDownloads(ctx); 200 to """{"ok":true}""" }
             path == "/api/offline/list" -> {
                 val list = OfflineManager.listTracks(ctx)
                 200 to buildJsonArray {
