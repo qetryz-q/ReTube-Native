@@ -3126,10 +3126,13 @@
       try {
         const data = await (await fetch('/mt/api/offline/videos')).json();
         const list = data.videos || [];
+        const activeDl = data.active || [];
+        const activeHtml = activeDl.length ? `<div style="padding:10px;border-radius:10px;border:1px solid var(--border,#333);background:var(--surface,#181818);margin-bottom:8px;"><div style="font-weight:700;font-size:12px;margin-bottom:6px;">Downloading (${activeDl.length})...</div>` + activeDl.map(j => `<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span>${esc(j.title)}</span><b>${j.percent || 0}%</b></div><div style="height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;"><div style="height:100%;width:${j.percent || 0}%;background:var(--accent,#1ED760);"></div></div></div>`).join('') + `</div>` : '';
         feed.innerHTML = `
           <button class="btn" style="align-self:flex-start;padding:8px 14px;" onclick="switchTab('profile')">← Back to Profile</button>
           <div style="font-weight:700;font-size:15px;">Offline Videos (${list.length})</div>
           <div style="font-size:11px;opacity:0.75;word-break:break-all;">Folder: ${esc(data.dir || '')}</div>
+          ${activeHtml}
           ${list.length ? list.map(v => `
             <div class="pl-card" onclick="openVideo('${v.id}')">
               <div class="rel-thumb">

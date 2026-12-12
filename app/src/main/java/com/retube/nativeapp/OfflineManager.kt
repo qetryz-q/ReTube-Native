@@ -21,6 +21,118 @@ object OfflineManager {
     private val batchTotal = AtomicInteger(0)
     private val batchDone = AtomicInteger(0)
     @Volatile private var lastNotifMs = 0L
+    private const val NOTIF_ID_VIDEO = 4041
+    @kotlinx.serialization.Serializable
+    data class OfflineVideo(val id: String, val title: String, val author: String, val quality: String, val size: String, val thumb: String)
+    data class DownloadJob(
+        val jobId: String, val videoId: String, val title: String, val author: String,
+        val kind: String, @Volatile var percent: Int = 0, @Volatile var status: String = "downloading",
+        @Volatile var totalStr: String = "", @Volatile var error: String = ""
+    )
+    private val jobs = java.util.concurrent.ConcurrentHashMap<String, DownloadJob>()
+    private val jobSeq = AtomicInteger(0)
+
+    fun getJob(jobId: String): DownloadJob? = jobs[jobId]
+    fun activeJobs(kind: String): List<DownloadJob> = jobs.values.filter { it.kind == kind && it.status == "downloading" }
+
+    fun offlineVideoDir(ctx: Context): File = File(ctx.filesDir, "offline_videos").apply { mkdirs() }
+    private fun videoIndexFile(ctx: Context): File = File(ctx.filesDir, "offline_videos_index.json")
+
+    fun getOfflineVideoFile(ctx: Context, vid: String): File? {
+        val f = File(offlineVideoDir(ctx), "$vid.mp4")
+        return if (f.exists() && f.length() > 4096) f else null
+    }
+
+    fun listOfflineVideos(ctx: Context): List<OfflineVideo> = synchronized(lock) {
+        val f = videoIndexFile(ctx)
+        if (!f.exists()) return emptyList()
+        runCatching { json.decodeFromString<List<OfflineVideo>>(f.readText()) }.getOrDefault(emptyList())
+            .filter { getOfflineVideoFile(ctx, it.id) != null }
+    }
+
+    private fun saveVideoIndex(ctx: Context, list: List<OfflineVideo>) = synchronized(lock) {
+        videoIndexFile(ctx).writeText(json.encodeToString(list.distinctBy { it.id }))
+    }
+
+    fun deleteOfflineVideo(ctx: Context, vid: String): Boolean {
+        File(offlineVideoDir(ctx), "$vid.mp4").delete()
+        saveVideoIndex(ctx, listOfflineVideos(ctx).filterNot { it.id == vid })
+        return true
+    }
+
+    private fun notifyVideoProgress(ctx: Context, title: String, pct: Int, done: Boolean, err: String? = null) {
+        val nm = ensureChannel(ctx)
+        val b = NotificationCompat.Builder(ctx, CH_ID).setOnlyAlertOnce(true)
+            .setSmallIcon(if (done) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_sys_download)
+        when {
+            err != null -> b.setContentTitle("Video download failed").setContentText("$title: $err").setOngoing(false).setAutoCancel(true)
+            done -> b.setContentTitle("Downloaded video").setContentText(title).setOngoing(false).setAutoCancel(true).setProgress(0, 0, false)
+            else -> b.setContentTitle("Downloading video ($pct%)").setContentText(title).setOngoing(true).setProgress(100, pct.coerceIn(0, 100), pct < 0)
+        }
+        runCatching { nm.notify(NOTIF_ID_VIDEO, b.build()) }
+    }
+
+    fun startVideoDownload(ctx: Context, videoId: String, title: String, author: String, quality: Int, target: String): String {
+        val appCtx = ctx.applicationContext
+        val jid = "vj_" + jobSeq.incrementAndGet()
+        val job = DownloadJob(jid, videoId, title, author, "video", 2, "downloading")
+        jobs[jid] = job
+        notifyVideoProgress(appCtx, title, 2, false)
+        Thread {
+            val tmp = File(offlineVideoDir(appCtx), "$videoId.part")
+            val dst = File(offlineVideoDir(appCtx), "$videoId.mp4")
+            try {
+                val pb = kotlinx.coroutines.runBlocking { InnerTube.fetchVideoPlayback(videoId) }
+                    ?: throw Exception("Could not resolve video")
+                val picked = pb.qualities.filter { !it.adaptive }.maxByOrNull { it.height }
+                    ?: pb.qualities.minByOrNull { kotlin.math.abs(it.height - quality) }
+                    ?: pb.qualities.first()
+                val chunkSize = 2L * 1024L * 1024L
+                var offset = 0L; var totalBytes = -1L; var done = false
+                var lastUi = 0L
+                val buf = ByteArray(32768)
+                FileOutputStream(tmp).use { fos ->
+                    while (!done && (totalBytes < 0 || offset < totalBytes)) {
+                        val end = if (totalBytes > 0) minOf(offset + chunkSize - 1, totalBytes - 1) else (offset + chunkSize - 1)
+                        val req = Request.Builder().url(picked.url).header("User-Agent", pb.ua).header("Range", "bytes=$offset-$end").build()
+                        ReTubeApp.http.newBuilder().readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build().newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful && resp.code != 206) throw Exception("HTTP ${resp.code}")
+                            if (totalBytes < 0) {
+                                val cr = resp.header("Content-Range") ?: ""
+                                totalBytes = cr.substringAfter("/", "").toLongOrNull() ?: resp.body?.contentLength() ?: -1L
+                                if (totalBytes > 0) job.totalStr = String.format(java.util.Locale.US, "%.1f MB", totalBytes / 1048576.0)
+                            }
+                            var readChunk = 0L
+                            resp.body?.byteStream()?.use { ins ->
+                                while (true) {
+                                    val n = ins.read(buf); if (n <= 0) break
+                                    fos.write(buf, 0, n); offset += n; readChunk += n
+                                    val pct = if (totalBytes > 0) ((offset * 100L) / totalBytes).toInt().coerceIn(1, 99) else 50
+                                    job.percent = pct
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastUi > 400L) { lastUi = now; notifyVideoProgress(appCtx, title, pct, false) }
+                                }
+                            }
+                            if (readChunk == 0L || resp.code == 200) done = true
+                        }
+                    }
+                }
+                if (tmp.length() < 4096) throw Exception("Empty video file")
+                tmp.renameTo(dst)
+                val sizeMb = String.format(java.util.Locale.US, "%.1f MB", dst.length() / 1048576.0)
+                saveVideoIndex(appCtx, listOf(OfflineVideo(videoId, title, author, picked.label, sizeMb, "https://i.ytimg.com/vi/$videoId/hqdefault.jpg")) + listOfflineVideos(appCtx))
+                job.percent = 100; job.status = "done"; job.totalStr = sizeMb
+                notifyVideoProgress(appCtx, title, 100, true)
+                LocalBridgeServer.log("Offline video saved: $title ($sizeMb)")
+            } catch (e: Exception) {
+                tmp.delete()
+                job.status = "error"; job.error = e.message ?: "Download failed"
+                notifyVideoProgress(appCtx, title, 0, false, job.error)
+                LocalBridgeServer.log("Offline video error ($videoId): ${job.error}")
+            }
+        }.start()
+        return jid
+    }
 
     fun offlineDir(ctx: Context): File = File(ctx.filesDir, "offline").apply { mkdirs() }
     private fun indexFile(ctx: Context): File = File(ctx.filesDir, "offline_index.json")
@@ -90,6 +202,9 @@ object OfflineManager {
             batchTotal.set(0); batchDone.set(0)
         }
         batchTotal.incrementAndGet()
+        val mjId = "mj_" + jobSeq.incrementAndGet()
+        val mJob = DownloadJob(mjId, track.id, track.title, track.artist, "music", 2, "downloading")
+        jobs[mjId] = mJob
         notifyProgress(ctx, track.title, 0, false, force = true)
         val tmp = File(offlineDir(ctx), "${track.id}.part")
         val dst = File(offlineDir(ctx), "${track.id}.m4a")
@@ -123,6 +238,7 @@ object OfflineManager {
                                 fos.write(buf, 0, n)
                                 offset += n; chunkRead += n
                                 val pct = if (totalBytes > 0) ((offset * 100L) / totalBytes).toInt() else -1
+                                if (pct >= 0) mJob.percent = pct.coerceIn(1, 99)
                                 notifyProgress(ctx, track.title, pct, false)
                             }
                         }
@@ -142,6 +258,8 @@ object OfflineManager {
             tmp.delete(); err = e.message ?: "Download failed"
             LocalBridgeServer.log("Offline error (${track.id}): $err")
         } finally {
+            mJob.percent = if (ok) 100 else 0
+            mJob.status = if (ok) "done" else "error"
             if (ok) batchDone.incrementAndGet()
             val rem = activeCount.decrementAndGet()
             if (rem <= 0) {

@@ -22,6 +22,7 @@ data class YtVideo(val id: String, val title: String, val author: String, val vi
 data class VideoQuality(val label: String, val height: Int, val fps: Int, val url: String, val adaptive: Boolean, val mime: String)
 data class VideoPlayback(val id: String, val title: String, val author: String, val channelId: String, val views: String, val description: String, val ua: String, val qualities: List<VideoQuality>, val audioUrls: List<Pair<String, String>>)
 data class WatchDetails(val avatar: String = "", val subscribers: String = "", val published: String = "", val likes: String = "")
+data class YtComment(val author: String, val avatar: String, val text: String, val published: String, val likes: String)
 
 object InnerTube {
     private val json = Json { ignoreUnknownKeys = true }
@@ -784,4 +785,85 @@ object InnerTube {
         }
         return null
     }
+
+    suspend fun fetchComments(videoId: String): Pair<String, List<YtComment>> {
+        val body1 = buildJsonObject { put("context", webYtCtx()); put("videoId", videoId) }
+        val (root1, _) = postJson("https://www.youtube.com/youtubei/v1/next?prettyPrint=false", body1, YTM_UA, "https://www.youtube.com", "1", "2.20241201.00.00")
+        if (root1 == null) return "" to emptyList()
+        var token = ""
+        var countTxt = ""
+        fun findTok(el: JsonElement) {
+            if (token.isNotBlank()) return
+            when (el) {
+                is JsonArray -> el.forEach { findTok(it) }
+                is JsonObject -> {
+                    (el["engagementPanelSectionListRenderer"] as? JsonObject)?.let { ep ->
+                        val pid = (ep["panelIdentifier"] as? JsonPrimitive)?.contentOrNull ?: ""
+                        if (pid.contains("comment", true)) {
+                            if (countTxt.isBlank()) {
+                                countTxt = runsText(((ep["header"] as? JsonObject)?.get("engagementPanelTitleHeaderRenderer") as? JsonObject)?.get("contextualInfo") as? JsonObject)
+                            }
+                            fun scanEp(x: JsonElement) {
+                                if (token.isNotBlank()) return
+                                when (x) {
+                                    is JsonArray -> x.forEach { scanEp(it) }
+                                    is JsonObject -> {
+                                        val cc = (x["continuationCommand"] as? JsonObject)?.get("token")?.jsonPrimitive?.contentOrNull
+                                        if (!cc.isNullOrBlank()) { token = cc; return }
+                                        x.values.forEach { scanEp(it) }
+                                    }
+                                    else -> {}
+                                }
+                            }
+                            scanEp(ep)
+                        }
+                    }
+                    el.values.forEach { findTok(it) }
+                }
+                else -> {}
+            }
+        }
+        findTok(root1)
+        if (token.isBlank()) return countTxt to emptyList()
+        val body2 = buildJsonObject { put("context", webYtCtx()); put("continuation", token) }
+        val (root2, _) = postJson("https://www.youtube.com/youtubei/v1/next?prettyPrint=false", body2, YTM_UA, "https://www.youtube.com", "1", "2.20241201.00.00")
+        if (root2 == null) return countTxt to emptyList()
+        val out = mutableListOf<YtComment>()
+        fun parseCm(el: JsonElement) {
+            when (el) {
+                is JsonArray -> el.forEach { parseCm(it) }
+                is JsonObject -> {
+                    (el["commentEntityPayload"] as? JsonObject)?.let { cp ->
+                        val props = cp["properties"] as? JsonObject
+                        val auth = cp["author"] as? JsonObject
+                        val tb = cp["toolbar"] as? JsonObject
+                        val text = ((props?.get("content") as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull ?: ""
+                        if (text.isNotBlank()) {
+                            val author = (auth?.get("displayName") as? JsonPrimitive)?.contentOrNull ?: "User"
+                            val av = (auth?.get("avatarThumbnailUrl") as? JsonPrimitive)?.contentOrNull ?: ""
+                            val pub = (props?.get("publishedTime") as? JsonPrimitive)?.contentOrNull ?: ""
+                            val lk = (tb?.get("likeCountNotliked") as? JsonPrimitive)?.contentOrNull
+                                ?: (tb?.get("likeCountLiked") as? JsonPrimitive)?.contentOrNull ?: ""
+                            out.add(YtComment(author, av, text, pub, lk))
+                        }
+                    }
+                    (el["commentRenderer"] as? JsonObject)?.let { cr ->
+                        val text = runsText(cr["contentText"] as? JsonObject)
+                        if (text.isNotBlank()) {
+                            val author = runsText(cr["authorText"] as? JsonObject).ifBlank { "User" }
+                            val av = bestThumb(cr["authorThumbnail"] as? JsonObject)
+                            val pub = runsText(cr["publishedTimeText"] as? JsonObject)
+                            val lk = runsText(cr["voteCount"] as? JsonObject)
+                            out.add(YtComment(author, av, text, pub, lk))
+                        }
+                    }
+                    el.values.forEach { parseCm(it) }
+                }
+                else -> {}
+            }
+        }
+        parseCm(root2)
+        return countTxt to out.take(40)
+    }
+
 }

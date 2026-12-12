@@ -388,6 +388,17 @@ class BridgeApi(private val ctx: Context) {
                     200 to if (ok) """{"ok":true}""" else """{"ok":false,"error":"Could not add to playlist"}"""
                 }
             }
+            path == "/api/offline/progress" -> {
+                val active = OfflineManager.activeJobs("music")
+                200 to buildJsonArray {
+                    active.forEach { j ->
+                        add(buildJsonObject {
+                            put("id", j.videoId); put("title", j.title); put("artist", j.author)
+                            put("percent", j.percent); put("status", j.status)
+                        })
+                    }
+                }.toString()
+            }
             path == "/api/offline/list" -> {
                 val list = OfflineManager.listTracks(ctx)
                 200 to buildJsonArray {
@@ -505,12 +516,107 @@ class BridgeApi(private val ctx: Context) {
                     200 to out.toString()
                 }
             }
-            path.startsWith("/api/comments/") -> 200 to """{"comments":[],"count":""}"""
-            path.startsWith("/api/ryd/") -> 200 to """{"dislikes":0}"""
-            path.startsWith("/api/sponsorblock/") -> 200 to "[]"
-            path == "/api/offline/videos" -> 200 to "[]"
+            path.startsWith("/api/comments/") -> {
+                val vid = path.removePrefix("/api/comments/")
+                val (cnt, items) = InnerTube.fetchComments(vid)
+                200 to buildJsonObject {
+                    put("count", cnt)
+                    put("items", buildJsonArray {
+                        items.forEach { c ->
+                            add(buildJsonObject {
+                                put("author", c.author); put("avatar", c.avatar)
+                                put("text", c.text); put("published", c.published); put("likes", c.likes)
+                            })
+                        }
+                    })
+                }.toString()
+            }
+            path.startsWith("/api/ryd/") -> {
+                val vid = path.removePrefix("/api/ryd/")
+                val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val r = okhttp3.Request.Builder().url("https://returnyoutubedislikeapi.com/votes?videoId=$vid").build()
+                        ReTubeApp.http.newCall(r).execute().use { if (it.isSuccessful) it.body?.string() else null }
+                    }.getOrNull()
+                }
+                200 to (raw ?: """{"dislikes":0}""")
+            }
+            path.startsWith("/api/sponsorblock/") -> {
+                val vid = path.removePrefix("/api/sponsorblock/")
+                val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val u = "https://sponsor.ajay.app/api/skipSegments?videoID=$vid&categories=%5B%22sponsor%22,%22selfpromo%22,%22interaction%22,%22intro%22,%22outro%22%5D"
+                        val r = okhttp3.Request.Builder().url(u).build()
+                        ReTubeApp.http.newCall(r).execute().use { if (it.isSuccessful) it.body?.string() else null }
+                    }.getOrNull()
+                }
+                200 to (raw ?: "[]")
+            }
+            path == "/api/download/start" -> {
+                val b = runCatching { json.parseToJsonElement(bodyStr) as? JsonObject }.getOrNull()
+                val vid = (b?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: ""
+                val title = (b?.get("title") as? JsonPrimitive)?.contentOrNull ?: vid
+                val author = (b?.get("author") as? JsonPrimitive)?.contentOrNull ?: ""
+                val qual = (b?.get("quality") as? JsonPrimitive)?.intOrNull ?: 720
+                val target = (b?.get("target") as? JsonPrimitive)?.contentOrNull ?: "cache"
+                if (vid.isBlank()) 400 to """{"ok":false,"error":"Missing videoId"}"""
+                else {
+                    val jid = OfflineManager.startVideoDownload(ctx, vid, title, author, qual, target)
+                    200 to buildJsonObject { put("ok", true); put("jobId", jid) }.toString()
+                }
+            }
+            path.startsWith("/api/download/status/") -> {
+                val jid = path.removePrefix("/api/download/status/")
+                val j = OfflineManager.getJob(jid)
+                if (j == null) 404 to """{"status":"error","error":"Not found"}"""
+                else 200 to buildJsonObject {
+                    put("status", j.status); put("percent", j.percent)
+                    put("total", j.totalStr); put("error", j.error)
+                }.toString()
+            }
+            path == "/api/offline/videos" -> {
+                val vids = OfflineManager.listOfflineVideos(ctx)
+                val active = OfflineManager.activeJobs("video")
+                200 to buildJsonObject {
+                    put("dir", OfflineManager.offlineVideoDir(ctx).absolutePath)
+                    put("videos", buildJsonArray {
+                        vids.forEach { v ->
+                            add(buildJsonObject {
+                                put("id", v.id); put("title", v.title); put("author", v.author)
+                                put("quality", v.quality); put("size", v.size); put("thumb", v.thumb)
+                            })
+                        }
+                    })
+                    put("active", buildJsonArray {
+                        active.forEach { j ->
+                            add(buildJsonObject {
+                                put("id", j.videoId); put("title", j.title); put("author", j.author)
+                                put("percent", j.percent); put("total", j.totalStr)
+                            })
+                        }
+                    })
+                }.toString()
+            }
+            path.startsWith("/api/offline/videos/") && method == "DELETE" -> {
+                val vid = path.removePrefix("/api/offline/videos/")
+                OfflineManager.deleteOfflineVideo(ctx, vid)
+                200 to """{"ok":true}"""
+            }
             path == "/api/sync/state" -> 200 to """{"liked":[],"watchLater":[]}"""
-            path == "/api/suggest" -> 200 to "[]"
+            path == "/api/suggest" -> {
+                val term = q["q"] ?: ""
+                val out = if (term.isBlank()) "[]" else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val enc = java.net.URLEncoder.encode(term, "UTF-8")
+                        val r = okhttp3.Request.Builder().url("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=$enc").build()
+                        ReTubeApp.http.newCall(r).execute().use { resp ->
+                            val arr = Json.parseToJsonElement(resp.body?.string() ?: "[]") as? JsonArray
+                            arr?.getOrNull(1)?.toString() ?: "[]"
+                        }
+                    }.getOrDefault("[]")
+                }
+                200 to out
+            }
             else -> 200 to """{"ok":true}"""
         }
     }

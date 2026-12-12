@@ -5259,6 +5259,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
         <button class="btn-classic tab-sel" id="ptab-cover" onclick="switchPlayerView('cover')">[Cover Art]</button>
         <button class="btn-classic" id="ptab-lyrics" onclick="switchPlayerView('lyrics')">[Lyrics]</button>
         <button class="btn-classic" id="ptab-queue" onclick="switchPlayerView('queue')">[Queue]</button>
+        <button class="btn-classic" id="ptab-video" onclick="switchPlayerView('video')">[Video]</button>
       </div>
 
       <div class="big-cover-frame" id="pview-cover"><img class="roblox-deco" referrerpolicy="no-referrer" src="/assets/roblox/bloxy_cola.png" style="position:absolute;right:4px;bottom:4px;width:36px;height:36px;object-fit:contain;opacity:0.88;z-index:2;" onerror="this.style.display='none'" alt="">
@@ -5267,6 +5268,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       </div>
       <div class="lyrics-panel" id="pview-lyrics">Select a track to load lyrics...</div>
       <div class="queue-panel" id="pview-queue">Queue is empty.</div>
+      <div class="big-cover-frame" id="pview-video" style="display:none;background:#000;position:relative;"><video id="musicClipVideo" muted playsinline style="width:100%;height:100%;object-fit:contain;display:block;background:#000;"></video><div id="musicClipStatus" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#FFF;font-size:12px;background:rgba(0,0,0,.55);pointer-events:none;">Loading music video...</div></div>
 
       <div class="full-lcd">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
@@ -5581,11 +5583,48 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   function minimizeFullPlayer() { document.getElementById('fullPlayerOverlay').classList.remove('open'); }
   function closeAndStopPlayer() { stopTrack(); minimizeFullPlayer(); }
 
+  window._musicClipVidId = '';
+  async function loadMusicClipForCurrent() {
+    const vidEl = document.getElementById('musicClipVideo');
+    const stEl = document.getElementById('musicClipStatus');
+    const tr = currentTracks && currentTracks[currentIndex];
+    if (!vidEl || !tr || !tr.videoId) { if (stEl) { stEl.style.display = 'flex'; stEl.textContent = 'No video for this track'; } return; }
+    if (window._musicClipVidId === tr.videoId && vidEl.src) {
+      if (stEl) stEl.style.display = 'none';
+      try { vidEl.currentTime = audio.currentTime || 0; if (!audio.paused) vidEl.play().catch(()=>{}); } catch(e){}
+      return;
+    }
+    window._musicClipVidId = tr.videoId;
+    if (stEl) { stEl.style.display = 'flex'; stEl.textContent = 'Loading video...'; }
+    try {
+      const data = await (await fetch('/mt/api/video/' + encodeURIComponent(tr.videoId) + '?q=720')).json();
+      const qs = (data && data.qualities) || [];
+      const pick = qs.find(q => q.height <= 720 && q.height >= 360) || qs[0];
+      if (!pick || !pick.url) { if (stEl) stEl.textContent = 'Video unavailable for this track'; return; }
+      vidEl.src = pick.url;
+      vidEl.muted = true;
+      vidEl.oncanplay = () => {
+        if (stEl) stEl.style.display = 'none';
+        try { vidEl.currentTime = audio.currentTime || 0; if (!audio.paused) vidEl.play().catch(()=>{}); } catch(e){}
+      };
+      vidEl.load();
+    } catch (e) {
+      if (stEl) stEl.textContent = 'Could not load video';
+    }
+  }
   function switchPlayerView(view) {
-    ['cover', 'lyrics', 'queue'].forEach(v => {
-      document.getElementById('pview-' + v).style.display = (v === view) ? 'block' : 'none';
-      document.getElementById('ptab-' + v).classList.toggle('tab-sel', v === view);
+    ['cover', 'lyrics', 'queue', 'video'].forEach(v => {
+      const el = document.getElementById('pview-' + v);
+      const tb = document.getElementById('ptab-' + v);
+      if (el) el.style.display = (v === view) ? 'block' : 'none';
+      if (tb) tb.classList.toggle('tab-sel', v === view);
     });
+    const vidEl = document.getElementById('musicClipVideo');
+    if (view === 'video') {
+      loadMusicClipForCurrent();
+    } else if (vidEl) {
+      try { vidEl.pause(); } catch(e){}
+    }
     if (view === 'queue') renderQueuePanel();
   }
 
@@ -9033,6 +9072,55 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   }
 
   loadCustomRtTheme();
+
+  (function initClipAndOfflineLive() {
+    if (typeof audio !== 'undefined' && audio) {
+      audio.addEventListener('play', () => {
+        const pv = document.getElementById('pview-video');
+        const ve = document.getElementById('musicClipVideo');
+        if (pv && pv.style.display !== 'none' && ve && ve.src) {
+          try { if (Math.abs((ve.currentTime||0) - (audio.currentTime||0)) > 0.7) ve.currentTime = audio.currentTime||0; ve.play().catch(()=>{}); } catch(e){}
+        }
+      });
+      audio.addEventListener('pause', () => {
+        const ve = document.getElementById('musicClipVideo');
+        if (ve) try { ve.pause(); } catch(e){}
+      });
+      audio.addEventListener('seeked', () => {
+        const pv = document.getElementById('pview-video');
+        const ve = document.getElementById('musicClipVideo');
+        if (pv && pv.style.display !== 'none' && ve && ve.src) {
+          try { ve.currentTime = audio.currentTime||0; } catch(e){}
+        }
+      });
+      audio.addEventListener('loadedmetadata', () => {
+        const pv = document.getElementById('pview-video');
+        if (pv && pv.style.display !== 'none') loadMusicClipForCurrent();
+      });
+    }
+    setInterval(async () => {
+      if (typeof currentTab === 'undefined' || currentTab !== 'offline') return;
+      try {
+        const active = await (await fetch('/api/offline/progress')).json();
+        const area = document.getElementById('contentArea');
+        if (!area) return;
+        let box = document.getElementById('rtOfflineProgressBox');
+        if (!Array.isArray(active) || !active.length) {
+          if (box) { box.remove(); if (window._hadActiveMusicDl) { window._hadActiveMusicDl = false; loadOfflineSaved(); } }
+          return;
+        }
+        window._hadActiveMusicDl = true;
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'rtOfflineProgressBox';
+          box.style.cssText = 'margin-bottom:10px;padding:10px;border:1px solid var(--border-main);background:var(--bg-box);border-radius:var(--rt-r);';
+          area.prepend(box);
+        }
+        box.innerHTML = '<div style="font-weight:bold;font-size:12px;margin-bottom:6px;color:var(--text-link);">Downloading (' + active.length + ')...</div>' +
+          active.map(j => '<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span>' + escapeHtml(j.title) + '</span><b>' + (j.percent||0) + '%</b></div><div style="height:6px;background:var(--bg-alt);border-radius:99px;overflow:hidden;"><div style="height:100%;width:' + (j.percent||0) + '%;background:var(--text-link);transition:width .25s;"></div></div></div>').join('');
+      } catch (e) {}
+    }, 900);
+  })();
 </script>
 
 </body>
