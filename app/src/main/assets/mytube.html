@@ -5398,6 +5398,35 @@
 
   try { window.parent.postMessage({ type: 'mytube:ready' }, '*'); } catch (e) {}
 })();
+
+  (async function loadCustomVideoRtTheme() {
+    try {
+      const d = await (await fetch('/api/theme/custom')).json();
+      if (!d || !d.active || !d.raw) return;
+      const txt = String(d.raw).trim();
+      let css = txt, fonts = [];
+      if (txt.startsWith('{')) {
+        try {
+          const obj = JSON.parse(txt);
+          css = obj.videoCss || obj.css || '';
+          fonts = Array.isArray(obj.fonts) ? obj.fonts : [];
+        } catch (e) {}
+      }
+      fonts.forEach(href => {
+        if (typeof href === 'string' && href.startsWith('http')) {
+          const lk = document.createElement('link');
+          lk.rel = 'stylesheet'; lk.href = href;
+          document.head.appendChild(lk);
+        }
+      });
+      if (css) {
+        const st = document.createElement('style');
+        st.id = 'rt-custom-video-theme';
+        st.textContent = css;
+        document.head.appendChild(st);
+      }
+    } catch (e) {}
+  })();
 </script>
 
   <div class="dl-progress-bar" id="dl-progress-bar">

@@ -288,6 +288,30 @@ class BridgeApi(private val ctx: Context) {
                 200 to """{"ok":true}"""
             }
             path == "/api/bypass/status" -> 200 to """{"active":false,"mode":"native"}"""
+            path == "/api/theme/custom" -> {
+                val f = java.io.File(ctx.filesDir, "custom_theme.rttheme")
+                when (method) {
+                    "POST" -> {
+                        if (bodyStr.isBlank()) {
+                            if (f.exists()) f.delete()
+                            200 to """{"ok":true,"cleared":true}"""
+                        } else {
+                            f.writeText(bodyStr, Charsets.UTF_8)
+                            200 to """{"ok":true,"size":${bodyStr.length}}"""
+                        }
+                    }
+                    "DELETE" -> {
+                        if (f.exists()) f.delete()
+                        200 to """{"ok":true,"cleared":true}"""
+                    }
+                    else -> {
+                        if (f.exists()) {
+                            val raw = f.readText(Charsets.UTF_8)
+                            200 to buildJsonObject { put("active", true); put("raw", raw) }.toString()
+                        } else 200 to """{"active":false,"raw":""}"""
+                    }
+                }
+            }
             path == "/api/mytube/status" -> 200 to """{"running":true,"native":true}"""
             path == "/api/video/home" || path == "/api/video/search" -> {
                 val list = InnerTube.fetchVideoFeed(if (path.endsWith("/search")) q["q"] else null)
@@ -405,18 +429,18 @@ class BridgeApi(private val ctx: Context) {
             path.startsWith("/api/video/") -> {
                 val rawId = path.removePrefix("/api/video/").removeSuffix("/meta")
                 val pb = InnerTube.fetchVideoPlayback(rawId)
-                val (_, related) = InnerTube.fetchVideoNext(rawId)
+                val (nextRoot, related) = InnerTube.fetchVideoNext(rawId)
+                val wd = InnerTube.extractWatchDetails(nextRoot)
                 if (pb == null) {
                     200 to """{"error":"Could not load video stream"}"""
                 } else {
-                    val audioProxyUrls = pb.audioUrls.mapIndexed { idx, (u, m) ->
-                        val pu = LocalBridgeServer.registerProxyUrl(u, pb.ua, m.substringBefore(";"))
-                        Triple("Audio ${idx + 1}", pu, m)
-                    }
+                    val primaryAudio = "/api/stream/$rawId"
                     val out = buildJsonObject {
                         put("id", pb.id); put("title", pb.title); put("author", pb.author)
-                        put("channelId", pb.channelId); put("views", pb.views); put("published", "")
-                        put("description", pb.description); put("likes", "Like")
+                        put("channelId", pb.channelId); put("views", pb.views)
+                        put("published", wd.published); put("avatar", wd.avatar)
+                        put("subscribers", wd.subscribers)
+                        put("description", pb.description); put("likes", wd.likes.ifBlank { "Like" })
                         put("qualities", buildJsonArray {
                             pb.qualities.forEach { q ->
                                 val pu = LocalBridgeServer.registerProxyUrl(q.url, pb.ua, q.mime.substringBefore(";"))
@@ -426,11 +450,9 @@ class BridgeApi(private val ctx: Context) {
                                 })
                             }
                         })
-                        put("audioUrl", audioProxyUrls.firstOrNull()?.second ?: "")
+                        put("audioUrl", primaryAudio)
                         put("audioTracks", buildJsonArray {
-                            audioProxyUrls.forEach { (lbl, pu, _) ->
-                                add(buildJsonObject { put("label", lbl); put("url", pu) })
-                            }
+                            add(buildJsonObject { put("label", "Original"); put("url", primaryAudio) })
                         })
                         put("related", buildJsonArray { related.forEach { add(videoJson(it)) } })
                     }

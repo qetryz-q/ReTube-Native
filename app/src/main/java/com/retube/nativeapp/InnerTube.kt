@@ -21,6 +21,7 @@ data class HomeShelf(val title: String, val items: List<HomeItem>)
 data class YtVideo(val id: String, val title: String, val author: String, val views: String, val duration: String, val thumb: String, val avatar: String = "", val channelId: String = "")
 data class VideoQuality(val label: String, val height: Int, val fps: Int, val url: String, val adaptive: Boolean, val mime: String)
 data class VideoPlayback(val id: String, val title: String, val author: String, val channelId: String, val views: String, val description: String, val ua: String, val qualities: List<VideoQuality>, val audioUrls: List<Pair<String, String>>)
+data class WatchDetails(val avatar: String = "", val subscribers: String = "", val published: String = "", val likes: String = "")
 
 object InnerTube {
     private val json = Json { ignoreUnknownKeys = true }
@@ -510,6 +511,43 @@ object InnerTube {
         val rel = mutableListOf<YtVideo>()
         if (root != null) extractVideos(root, rel)
         return root to rel.filter { it.id != videoId }.distinctBy { it.id }.take(20)
+    }
+
+    fun extractWatchDetails(root: JsonObject?): WatchDetails {
+        if (root == null) return WatchDetails()
+        var avatar = ""; var subs = ""; var published = ""; var likes = ""
+        fun walk(el: JsonElement) {
+            when (el) {
+                is JsonArray -> el.forEach { walk(it) }
+                is JsonObject -> {
+                    (el["videoPrimaryInfoRenderer"] as? JsonObject)?.let { p1 ->
+                        if (published.isBlank()) published = runsText(p1["dateText"] as? JsonObject)
+                        if (likes.isBlank()) {
+                            val btns = (p1["videoActions"] as? JsonObject)?.get("menuRenderer")?.let { (it as? JsonObject)?.get("topLevelButtons") as? JsonArray }
+                            btns?.forEach { b ->
+                                val bo = b as? JsonObject ?: return@forEach
+                                val seg = bo["segmentedLikeDislikeButtonViewModel"] as? JsonObject
+                                val lt = (((seg?.get("likeButtonViewModel") as? JsonObject)?.get("likeButtonViewModel") as? JsonObject)
+                                    ?.get("toggleButtonViewModel") as? JsonObject)?.get("toggleButtonViewModel")?.let { (it as? JsonObject)?.get("defaultButtonViewModel") as? JsonObject }
+                                    ?.get("buttonViewModel")?.let { (it as? JsonObject)?.get("title") as? JsonPrimitive }?.contentOrNull
+                                if (!lt.isNullOrBlank() && likes.isBlank()) likes = lt
+                            }
+                        }
+                    }
+                    (el["videoSecondaryInfoRenderer"] as? JsonObject)?.let { p2 ->
+                        val ow = (p2["owner"] as? JsonObject)?.get("videoOwnerRenderer") as? JsonObject
+                        if (ow != null) {
+                            if (avatar.isBlank()) avatar = bestThumb(ow["thumbnail"] as? JsonObject)
+                            if (subs.isBlank()) subs = runsText(ow["subscriberCountText"] as? JsonObject)
+                        }
+                    }
+                    el.values.forEach { walk(it) }
+                }
+                else -> {}
+            }
+        }
+        walk(root)
+        return WatchDetails(avatar, subs, published, likes)
     }
 
     private fun extractVideos(el: JsonElement, out: MutableList<YtVideo>) {
