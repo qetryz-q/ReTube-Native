@@ -54,8 +54,9 @@ object AppUpdater {
         val curLabel = "Build #$curCode ($curName)"
         try {
             val req = Request.Builder()
-                .url(RELEASE_API)
+                .url("$RELEASE_API?cb=${System.currentTimeMillis()}")
                 .header("Accept", "application/vnd.github+json")
+                .header("Cache-Control", "no-cache, no-store")
                 .header("User-Agent", "ReTube-Native-Updater")
                 .build()
             client.newCall(req).execute().use { resp ->
@@ -73,9 +74,9 @@ object AppUpdater {
                     ?: Regex("""#(\d+)""").find(relName)?.groupValues?.get(1)?.toLongOrNull()
                     ?: 0L
                 val assets = (root["assets"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-                val apkAsset = assets.firstOrNull {
-                    ((it["name"] as? JsonPrimitive)?.contentOrNull ?: "").endsWith(".apk", ignoreCase = true)
-                }
+                val apkAsset = assets
+                    .filter { ((it["name"] as? JsonPrimitive)?.contentOrNull ?: "").endsWith(".apk", ignoreCase = true) }
+                    .maxByOrNull { (it["updated_at"] as? JsonPrimitive)?.contentOrNull ?: "" }
                 val dlUrl = (apkAsset?.get("browser_download_url") as? JsonPrimitive)?.contentOrNull ?: ""
                 val apkSize = (apkAsset?.get("size") as? JsonPrimitive)?.longOrNull ?: 0L
                 val cleanNotes = rawBody.lines().filterNot { it.startsWith("build:") || it.startsWith("commit:") }.joinToString("\n").trim()
@@ -108,7 +109,12 @@ object AppUpdater {
         state = "downloading"; progress = 0; downloadedBytes = 0L; totalBytes = 0L; errorMsg = ""
         exec.execute {
             try {
-                val req = Request.Builder().url(url).header("User-Agent", "ReTube-Native-Updater").build()
+                val sep = if (url.contains("?")) "&" else "?"
+                val req = Request.Builder()
+                    .url("$url${sep}cb=${System.currentTimeMillis()}")
+                    .header("Cache-Control", "no-cache, no-store")
+                    .header("User-Agent", "ReTube-Native-Updater")
+                    .build()
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) { state = "error"; errorMsg = "HTTP ${resp.code}"; return@execute }
                     val body = resp.body ?: run { state = "error"; errorMsg = "Empty body"; return@execute }
@@ -132,6 +138,17 @@ object AppUpdater {
                     }
                     if (dest.exists()) dest.delete()
                     tmp.renameTo(dest)
+                    @Suppress("DEPRECATION")
+                    val pkgInfo = appCtx.packageManager.getPackageArchiveInfo(dest.absolutePath, 0)
+                    val dlCode = if (pkgInfo != null) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo.longVersionCode else pkgInfo.versionCode.toLong()
+                    } else 0L
+                    val curCode = currentBuildCode(appCtx)
+                    if (dlCode in 1..curCode) {
+                        state = "error"
+                        errorMsg = "Downloaded APK is Build #$dlCode (already installed #$curCode). Wait 1 min for GitHub release to finish."
+                        return@execute
+                    }
                     progress = 100; state = "ready"
                     installDownloadedApk(appCtx)
                 }
