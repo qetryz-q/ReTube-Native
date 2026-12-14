@@ -57,7 +57,6 @@ object OfflineManager {
         }
         if (activeJobs("video").isEmpty()) runCatching { ensureChannel(ctx.applicationContext).cancel(NOTIF_ID_VIDEO) }
     }
-        private set
     private val cancelGen = AtomicInteger(0)
 
     fun pauseDownloads(ctx: Context) {
@@ -122,8 +121,6 @@ object OfflineManager {
                 val buf = ByteArray(32768)
                 FileOutputStream(tmp).use { fos ->
                     while (!done && (totalBytes < 0 || offset < totalBytes)) {
-                        while (isVideoPaused && myVGen == videoCancelGen.get() && job.status != "cancelled") { Thread.sleep(300) }
-                        if (myVGen != videoCancelGen.get() || job.status == "cancelled") throw Exception("__CANCELLED__")
                         while (isPaused && myGen == cancelGen.get()) { Thread.sleep(300) }
                         if (myGen != cancelGen.get()) throw Exception("Cancelled")
                         val end = if (totalBytes > 0) minOf(offset + chunkSize - 1, totalBytes - 1) else (offset + chunkSize - 1)
@@ -138,8 +135,6 @@ object OfflineManager {
                             var chunkRead = 0L
                             body.byteStream().use { ins ->
                                 while (true) {
-                                    while (isVideoPaused && myVGen == videoCancelGen.get() && job.status != "cancelled") { Thread.sleep(300) }
-                                    if (myVGen != videoCancelGen.get() || job.status == "cancelled") throw Exception("__CANCELLED__")
                                     val n = ins.read(buf); if (n <= 0) break
                                     fos.write(buf, 0, n); offset += n; chunkRead += n
                                     val pct = if (totalBytes > 0) ((offset * 100L) / totalBytes).toInt() else -1
@@ -230,6 +225,8 @@ object OfflineManager {
                 val buf = ByteArray(32768)
                 FileOutputStream(tmp).use { fos ->
                     while (!done && (totalBytes < 0 || offset < totalBytes)) {
+                        while (isVideoPaused && myVGen == videoCancelGen.get() && job.status != "cancelled") { Thread.sleep(300) }
+                        if (myVGen != videoCancelGen.get() || job.status == "cancelled") throw Exception("__CANCELLED__")
                         val end = if (totalBytes > 0) minOf(offset + chunkSize - 1, totalBytes - 1) else (offset + chunkSize - 1)
                         val req = Request.Builder().url(picked.url).header("User-Agent", pb.ua).header("Range", "bytes=$offset-$end").build()
                         ReTubeApp.http.newBuilder().readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build().newCall(req).execute().use { resp ->
@@ -242,6 +239,8 @@ object OfflineManager {
                             var readChunk = 0L
                             resp.body?.byteStream()?.use { ins ->
                                 while (true) {
+                                    while (isVideoPaused && myVGen == videoCancelGen.get() && job.status != "cancelled") { Thread.sleep(300) }
+                                    if (myVGen != videoCancelGen.get() || job.status == "cancelled") throw Exception("__CANCELLED__")
                                     val n = ins.read(buf); if (n <= 0) break
                                     fos.write(buf, 0, n); offset += n; readChunk += n
                                     val pct = if (totalBytes > 0) ((offset * 100L) / totalBytes).toInt().coerceIn(1, 99) else 50

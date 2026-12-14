@@ -637,7 +637,7 @@ class BridgeApi(private val ctx: Context) {
                     put("active", buildJsonArray {
                         active.forEach { j ->
                             add(buildJsonObject {
-                                put("jobId", j.id); put("id", j.videoId); put("title", j.title); put("author", j.author)
+                                put("jobId", j.jobId); put("id", j.videoId); put("title", j.title); put("author", j.author)
                                 put("percent", j.percent); put("total", j.totalStr); put("status", j.status)
                             })
                         }
