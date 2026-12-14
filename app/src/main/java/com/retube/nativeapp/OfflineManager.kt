@@ -36,6 +36,27 @@ object OfflineManager {
 
     private val bgExec = java.util.concurrent.Executors.newFixedThreadPool(2)
     @Volatile var isPaused: Boolean = false
+    @Volatile var isVideoPaused: Boolean = false
+    private val videoCancelGen = AtomicInteger(0)
+
+    fun pauseVideoDownloads(ctx: Context) {
+        isVideoPaused = true
+        jobs.values.filter { it.kind == "video" && it.status == "downloading" }.forEach {
+            notifyVideoProgress(ctx.applicationContext, "Paused: ${it.title}", it.percent, false)
+        }
+    }
+    fun resumeVideoDownloads(ctx: Context) { isVideoPaused = false }
+    fun cancelVideoDownloads(ctx: Context, jobId: String? = null) {
+        if (jobId.isNullOrBlank()) {
+            videoCancelGen.incrementAndGet()
+            isVideoPaused = false
+            jobs.values.filter { it.kind == "video" && (it.status == "downloading" || it.status == "queued") }.forEach { it.status = "cancelled" }
+        } else {
+            jobs[jobId]?.let { if (it.kind == "video") it.status = "cancelled" }
+            if (activeJobs("video").isEmpty()) isVideoPaused = false
+        }
+        if (activeJobs("video").isEmpty()) runCatching { ensureChannel(ctx.applicationContext).cancel(NOTIF_ID_VIDEO) }
+    }
         private set
     private val cancelGen = AtomicInteger(0)
 
@@ -101,6 +122,8 @@ object OfflineManager {
                 val buf = ByteArray(32768)
                 FileOutputStream(tmp).use { fos ->
                     while (!done && (totalBytes < 0 || offset < totalBytes)) {
+                        while (isVideoPaused && myVGen == videoCancelGen.get() && job.status != "cancelled") { Thread.sleep(300) }
+                        if (myVGen != videoCancelGen.get() || job.status == "cancelled") throw Exception("__CANCELLED__")
                         while (isPaused && myGen == cancelGen.get()) { Thread.sleep(300) }
                         if (myGen != cancelGen.get()) throw Exception("Cancelled")
                         val end = if (totalBytes > 0) minOf(offset + chunkSize - 1, totalBytes - 1) else (offset + chunkSize - 1)
@@ -115,6 +138,8 @@ object OfflineManager {
                             var chunkRead = 0L
                             body.byteStream().use { ins ->
                                 while (true) {
+                                    while (isVideoPaused && myVGen == videoCancelGen.get() && job.status != "cancelled") { Thread.sleep(300) }
+                                    if (myVGen != videoCancelGen.get() || job.status == "cancelled") throw Exception("__CANCELLED__")
                                     val n = ins.read(buf); if (n <= 0) break
                                     fos.write(buf, 0, n); offset += n; chunkRead += n
                                     val pct = if (totalBytes > 0) ((offset * 100L) / totalBytes).toInt() else -1
@@ -184,6 +209,8 @@ object OfflineManager {
 
     fun startVideoDownload(ctx: Context, videoId: String, title: String, author: String, quality: Int, target: String): String {
         val appCtx = ctx.applicationContext
+        isVideoPaused = false
+        val myVGen = videoCancelGen.get()
         val jid = "vj_" + jobSeq.incrementAndGet()
         val job = DownloadJob(jid, videoId, title, author, "video", 2, "downloading")
         jobs[jid] = job
@@ -236,9 +263,15 @@ object OfflineManager {
                 LocalBridgeServer.log("Offline video saved: $title ($sizeMb)")
             } catch (e: Exception) {
                 tmp.delete()
-                job.status = "error"; job.error = e.message ?: "Download failed"
-                notifyVideoProgress(appCtx, title, 0, false, job.error)
-                LocalBridgeServer.log("Offline video error ($videoId): ${job.error}")
+                if (e.message == "__CANCELLED__" || job.status == "cancelled") {
+                    job.status = "cancelled"
+                    runCatching { ensureChannel(appCtx).cancel(NOTIF_ID_VIDEO) }
+                    LocalBridgeServer.log("Offline video cancelled ($videoId)")
+                } else {
+                    job.status = "error"; job.error = e.message ?: "Download failed"
+                    notifyVideoProgress(appCtx, title, 0, false, job.error)
+                    LocalBridgeServer.log("Offline video error ($videoId): ${job.error}")
+                }
             }
         }.start()
         return jid

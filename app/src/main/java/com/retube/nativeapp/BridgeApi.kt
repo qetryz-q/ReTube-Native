@@ -633,15 +633,23 @@ class BridgeApi(private val ctx: Context) {
                             })
                         }
                     })
+                    put("paused", OfflineManager.isVideoPaused)
                     put("active", buildJsonArray {
                         active.forEach { j ->
                             add(buildJsonObject {
-                                put("id", j.videoId); put("title", j.title); put("author", j.author)
-                                put("percent", j.percent); put("total", j.totalStr)
+                                put("jobId", j.id); put("id", j.videoId); put("title", j.title); put("author", j.author)
+                                put("percent", j.percent); put("total", j.totalStr); put("status", j.status)
                             })
                         }
                     })
                 }.toString()
+            }
+            path == "/api/offline/video/pause" -> { OfflineManager.pauseVideoDownloads(ctx); 200 to """{"ok":true,"paused":true}""" }
+            path == "/api/offline/video/resume" -> { OfflineManager.resumeVideoDownloads(ctx); 200 to """{"ok":true,"paused":false}""" }
+            path == "/api/offline/video/cancel" -> {
+                val jid = (body?.get("jobId") as? JsonPrimitive)?.contentOrNull
+                OfflineManager.cancelVideoDownloads(ctx, jid)
+                200 to """{"ok":true}"""
             }
             path.startsWith("/api/offline/videos/") && method == "DELETE" -> {
                 val vid = path.removePrefix("/api/offline/videos/")

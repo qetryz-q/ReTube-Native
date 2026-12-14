@@ -3089,7 +3089,7 @@
                 showToast('Saved to Offline Videos');
               }
               setTimeout(() => setDlBar(false), 2600);
-            } else if (st.status === 'error') {
+            } else if (st.status === 'cancelled') { setDlBar(false); return; } else if (st.status === 'error') {
               clearInterval(dlPollTimer);
               setDlBar(true, 'Error: ' + (st.error || 'Download failed'), 0);
               setTimeout(() => setDlBar(false), 3500);
@@ -3127,7 +3127,10 @@
         const data = await (await fetch('/mt/api/offline/videos')).json();
         const list = data.videos || [];
         const activeDl = data.active || [];
-        const activeHtml = activeDl.length ? `<div style="padding:10px;border-radius:10px;border:1px solid var(--border,#333);background:var(--surface,#181818);margin-bottom:8px;"><div style="font-weight:700;font-size:12px;margin-bottom:6px;">Downloading (${activeDl.length})...</div>` + activeDl.map(j => `<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span>${esc(j.title)}</span><b>${j.percent || 0}%</b></div><div style="height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;"><div style="height:100%;width:${j.percent || 0}%;background:var(--accent,#1ED760);"></div></div></div>`).join('') + `</div>` : '';
+        const vPaused = !!data.paused;
+        window.mtPauseResumeVidDl = async (p) => { await fetch(p ? '/mt/api/offline/video/resume' : '/mt/api/offline/video/pause', { method:'POST' }).catch(()=>{}); if (feedMode === 'offline') loadOfflineVideosView(); };
+        window.mtCancelVidDl = async (jid) => { await fetch('/mt/api/offline/video/cancel', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(jid ? {jobId:jid} : {}) }).catch(()=>{}); setDlBar(false); if (feedMode === 'offline') loadOfflineVideosView(); };
+        const activeHtml = activeDl.length ? `<div class="pl-card" id="mtActiveVidDlBox" style="flex-direction:column;align-items:stretch;gap:8px;padding:12px;cursor:default;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><b style="font-size:12.5px;">${vPaused ? 'Paused' : 'Downloading'} (${activeDl.length})</b><div style="display:flex;gap:6px;"><button class="btn" style="padding:4px 10px;font-size:11px;" onclick="mtPauseResumeVidDl(${vPaused})">${vPaused ? '▶ Resume' : '⏸ Pause'}</button><button class="btn" style="padding:4px 10px;font-size:11px;color:#ff5555;" onclick="mtCancelVidDl('')">✕ Cancel</button></div></div>` + activeDl.map(j => `<div><div style="display:flex;justify-content:space-between;gap:8px;font-size:11.5px;margin-bottom:4px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(j.title)}</span><b>${j.percent || 0}%${j.total ? ' • ' + esc(j.total) : ''}</b></div><div style="height:7px;background:rgba(128,128,128,0.28);border-radius:99px;overflow:hidden;"><div style="height:100%;width:${j.percent || 0}%;background:var(--accent-color, var(--rt-accent, #1db954));transition:width 0.25s;"></div></div></div>`).join('') + `</div>` : '';
         feed.innerHTML = `
           <button class="btn" style="align-self:flex-start;padding:8px 14px;" onclick="switchTab('profile')">← Back to Profile</button>
           <div style="font-weight:700;font-size:15px;">Offline Videos (${list.length})</div>
