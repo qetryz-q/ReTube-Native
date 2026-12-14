@@ -5930,7 +5930,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
             </div>
           </div>
           <div style="display:flex; gap:6px; flex-shrink:0; align-items:center;">
-            <button class="btn-classic" onclick="chooseDownloadFolder()">📁 Выбрать папку...</button>
+            <button class="btn-green" onclick="triggerLocalAudioImport(null)">+ Import Audio</button><button class="btn-classic" onclick="chooseDownloadFolder()">📁 Выбрать папку...</button>
             ${isCustom ? `<button class="btn-classic" onclick="resetDownloadFolder()" title="Перенести все треки обратно в стандартную папку">↩ По умолчанию</button>` : ''}
           </div>
         </div>
@@ -6658,7 +6658,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
 
   function renderBannerStickersHtml(stickers, editable = false) {
     const canEdit = editable && isBannerEditMode;
-    const list = [...(stickers || [])].sort((a, b) => (a.z || 1) - (b.z || 1));
+    const list = [...(stickers || [])].filter(s => s && s.type !== 'layout' && s.src).sort((a, b) => (a.z || 1) - (b.z || 1));
     return list.map(st => {
       const selClass = (canEdit && st.id === selectedStickerId) ? ' selected' : '';
       const ev = canEdit ? `onpointerdown="startDragSticker(event, '${st.id}')"` : '';
@@ -6795,8 +6795,15 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     const r = draggingSticker.rect;
     const xPct = Math.max(2, Math.min(98, ((clientX - r.left) / r.width) * 100));
     const yPct = Math.max(4, Math.min(96, ((clientY - r.top) / r.height) * 100));
-    stk.x = Math.round(xPct * 10) / 10;
-    stk.y = Math.round(yPct * 10) / 10;
+    let fx = xPct, fy = yPct;
+    if (window._bsGridOn) {
+      const g = Math.max(4, parseInt(window._bsGridStep, 10) || 16);
+      const stH = Math.max(120, r.height / (r.width / 480 || 1));
+      fx = Math.round((fx / 100 * 480) / g) * g / 480 * 100;
+      fy = Math.round((fy / 100 * stH) / g) * g / stH * 100;
+    }
+    stk.x = Math.round(Math.max(2, Math.min(98, fx)) * 10) / 10;
+    stk.y = Math.round(Math.max(4, Math.min(96, fy)) * 10) / 10;
     const el = draggingSticker.el || document.querySelector(`#accountStickersLayer .sticker-item[data-stk-id="${stk.id}"]`);
     if (el) {
       el.style.left = stk.x + '%';
@@ -7030,24 +7037,24 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       }).join('');
 
       return `
-        <div class="box-white banner-stage ${bnClass}">
+        <div class="box-white banner-stage ${bnClass}" data-fr-id="${escapeHtml(f.id || '')}">
           <div class="banner-stickers-layer">${renderBannerStickersHtml(p.stickers || [], false)}</div>
           <div class="banner-foreground">
           <div style="display:flex; gap:12px; align-items:center;">
-            <div class="av-wrap ${frClass}">${_friendAvatarTag(p.avatar, 64)}</div>
+            <div class="av-wrap ${frClass}" data-banner-el="avatar">${_friendAvatarTag(p.avatar, 64)}</div>
             <div style="flex:1; min-width:0;">
               <div style="display:flex; justify-content:space-between; align-items:center;">
-                <b style="font-size:13px;">${escapeHtml(p.name || 'Friend')} <span style="font-weight:normal; font-size:10px;">(${escapeHtml(p.handle || '')})</span></b>
+                <b data-banner-el="name" style="font-size:13px; display:inline-block;">${escapeHtml(p.name || 'Friend')} <span style="font-weight:normal; font-size:10px;">(${escapeHtml(p.handle || '')})</span></b>
                 <button class="btn-classic" style="color:#CC0000; padding:1px 5px;" onclick="removeFriendById('${f.id}')">×</button>
               </div>
-              <div style="font-style:italic; margin:2px 0;">"${escapeHtml(p.status || '')}"</div>
-              <div>
-                ${formatMoodBadgeHtml(p.mood)}
-                <span class="badge-pill">Plays: ${p.plays_count || 0}</span>
+              <div data-banner-el="status" style="font-style:italic; margin:2px 0; display:inline-block;">"${escapeHtml(p.status || '')}"</div>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <span data-banner-el="mood" style="display:inline-block;">${formatMoodBadgeHtml(p.mood)}</span>
+                <span data-banner-el="plays" class="badge-pill" style="display:inline-block;">Plays: ${p.plays_count || 0}</span>
               </div>
             </div>
           </div>
-          ${p.bio ? `<div class="bio-box">${escapeHtml(p.bio)}</div>` : ''}
+          ${p.bio ? `<div class="bio-box" data-banner-el="bio">${escapeHtml(p.bio)}</div>` : ''}
           ${npHtml}
           ${topHtml ? `<div style="margin-top:6px;"><b>Top Tracks:</b>${topHtml}</div>` : ''}
           </div>
@@ -7055,6 +7062,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       `;
     }).join('');
     area.innerHTML = html;
+    if (typeof applyAllFriendsBannerLayouts === "function") applyAllFriendsBannerLayouts(friends);
     fitBannerStages();
   }
 
@@ -7692,17 +7700,17 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
         <div id="accountStickersLayer" class="banner-stickers-layer">${renderBannerStickersHtml(stickers, true)}</div>
         <div id="accountBannerForeground" class="banner-foreground">
           <div style="display:flex; gap:12px; align-items:center;">
-            <div id="previewAvatarWrap" class="av-wrap frame-${curFrame}"><img id="previewAvatarImg" style="width:64px; height:64px; object-fit:cover;" src="${avatar}" alt=""></div>
+            <div id="previewAvatarWrap" data-banner-el="avatar" class="av-wrap frame-${curFrame}"><img id="previewAvatarImg" style="width:64px; height:64px; object-fit:cover;" src="${avatar}" alt=""></div>
             <div style="flex:1; min-width:0;">
-              <div id="previewNameLine" style="font-size:15px; font-weight:bold;">${escapeHtml(myCloudData.custom_name || acc.accountName || 'Qetryz')} <span style="font-weight:normal; font-size:11px;">(${escapeHtml(myCloudData.tag ? ('#' + myCloudData.tag) : (acc.channelHandle || '@Qetryz'))})</span></div>
-              <div id="previewStatusLine" style="font-style:italic; margin:2px 0;">"${escapeHtml(myCloudData.status || '')}"</div>
-              <div style="margin-top:4px;">
-                <span id="previewMoodBadge">${formatMoodBadgeHtml(curMood)}</span>
-                <span id="previewPlaysBadge" class="badge-pill">Plays: ${appStatus.plays_count || 0}</span>
+              <div id="previewNameLine" data-banner-el="name" style="font-size:15px; font-weight:bold; display:inline-block;">${escapeHtml(myCloudData.custom_name || acc.accountName || 'Qetryz')} <span style="font-weight:normal; font-size:11px;">(${escapeHtml(myCloudData.tag ? ('#' + myCloudData.tag) : (acc.channelHandle || '@Qetryz'))})</span></div>
+              <div id="previewStatusLine" data-banner-el="status" style="font-style:italic; margin:2px 0; display:inline-block;">"${escapeHtml(myCloudData.status || '')}"</div>
+              <div style="margin-top:4px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <span id="previewMoodBadge" data-banner-el="mood" style="display:inline-block;">${formatMoodBadgeHtml(curMood)}</span>
+                <span id="previewPlaysBadge" data-banner-el="plays" class="badge-pill" style="display:inline-block;">Plays: ${appStatus.plays_count || 0}</span>
               </div>
             </div>
           </div>
-          <div class="bio-box">${escapeHtml(curBio)}</div>
+          <div class="bio-box" data-banner-el="bio">${escapeHtml(curBio)}</div>
           <div style="font-size:10px; opacity:0.8; margin-top:4px;">Idle / Waiting for playback</div>
         </div>
       </div>
@@ -7853,7 +7861,9 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     }
     if (currentTab !== 'collection') return;
     if (data.error) { document.getElementById('contentArea').innerHTML = 'Error: ' + data.error; return; }
-    const tracks = Array.isArray(data) ? data : (data.tracks || []);
+    const baseTracks = Array.isArray(data) ? data : (data.tracks || []);
+    const locPl = (typeof getLocalPlTracks === "function") ? getLocalPlTracks(id) : [];
+    const tracks = [...locPl, ...baseTracks];
     renderTracks(tracks, { title: data.title || title, description: data.description || `${tracks.length} tracks`, thumbnails: data.thumbnails || (tracks[0] ? tracks[0].thumbnails : []) }, true);
   }
 
@@ -7936,7 +7946,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       const savedCnt = valid.filter(t => window._savedOfflineIds && window._savedOfflineIds.has(t.videoId)).length;
       const savedBadge = (currentTab !== 'offline' && savedCnt > 0) ? ` • <span style="color:#1db954;font-weight:bold;">✓ ${savedCnt}/${valid.length} saved</span>` : '';
       const saveBtnLbl = (savedCnt >= valid.length && valid.length > 0) ? `✓ Saved (${valid.length}/${valid.length})` : (savedCnt > 0 ? `↓ Save Rest (${savedCnt}/${valid.length})` : '↓ Save All');
-      headerHtml = `<div class="playlist-banner"><img class="pl-big-cover" src="${cover}" alt=""><div style="flex:1; min-width:0;"><div style="font-size:16px; font-weight:bold; color:var(--text-link);">${escapeHtml(meta.title)}</div><div style="font-size:10px; margin:4px 0 8px 0;">${escapeHtml(meta.description || '')} • <b>${valid.length} tracks</b>${savedBadge}</div><div style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn-green" onclick="playTrack(0, true)">&#9654; Play All</button><button class="btn-classic" onclick="shufflePlay()">&#8646; Shuffle</button><button class="btn-classic" id="saveAllBtn" onclick="saveAllOffline()">${saveBtnLbl}</button></div></div></div>`;
+      headerHtml = `<div class="playlist-banner"><img class="pl-big-cover" src="${cover}" alt=""><div style="flex:1; min-width:0;"><div style="font-size:16px; font-weight:bold; color:var(--text-link);">${escapeHtml(meta.title)}</div><div style="font-size:10px; margin:4px 0 8px 0;">${escapeHtml(meta.description || '')} • <b>${valid.length} tracks</b>${savedBadge}</div><div style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn-green" onclick="playTrack(0, true)">&#9654; Play All</button><button class="btn-classic" onclick="shufflePlay()">&#8646; Shuffle</button><button class="btn-classic" id="saveAllBtn" onclick="saveAllOffline()">${saveBtnLbl}</button>${currentTab === "collection" && activePlaylistId ? `<button class="btn-classic" onclick="triggerLocalAudioImport(activePlaylistId)">+ Local File</button>` : ""}</div></div></div>`;
     }
 
     area.innerHTML = headerHtml + valid.map((t, idx) => {
@@ -9095,6 +9105,232 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   }
 
   loadCustomRtTheme();
+
+
+  // === STAGE 2: LOCAL AUDIO IMPORT + BANNER STUDIO PRO ===
+  function getLocalPlTracks(pid) {
+    try { return JSON.parse(localStorage.getItem('rt_pl_local_' + pid) || '[]') || []; } catch(e) { return []; }
+  }
+  function addLocalPlTrack(pid, tr) {
+    if (!pid || !tr || !tr.videoId) return;
+    const list = getLocalPlTracks(pid).filter(x => x.videoId !== tr.videoId);
+    list.unshift(tr);
+    try { localStorage.setItem('rt_pl_local_' + pid, JSON.stringify(list)); } catch(e) {}
+  }
+  function triggerLocalAudioImport(playlistId) {
+    let inp = document.getElementById('rtLocalAudioInput');
+    if (!inp) {
+      inp = document.createElement('input');
+      inp.type = 'file'; inp.id = 'rtLocalAudioInput';
+      inp.accept = 'audio/*,.mp3,.m4a,.flac,.ogg,.wav,.opus';
+      inp.multiple = true; inp.style.display = 'none';
+      document.body.appendChild(inp);
+    }
+    inp.onchange = async () => {
+      const files = Array.from(inp.files || []);
+      inp.value = '';
+      if (!files.length) return;
+      let okCnt = 0;
+      for (const f of files) {
+        const fd = new FormData(); fd.append('file', f);
+        try {
+          const res = await (await fetch('/api/offline/import', { method: 'POST', body: fd })).json();
+          if (res && res.ok && res.track) {
+            okCnt++;
+            if (window._savedOfflineIds) window._savedOfflineIds.add(res.track.videoId);
+            if (playlistId) addLocalPlTrack(playlistId, res.track);
+          }
+        } catch(e) {}
+      }
+      if (okCnt > 0) {
+        if (playlistId && currentTab === 'collection') openPlaylist(playlistId, '');
+        else if (currentTab === 'offline') loadOfflineSaved();
+      } else alert('Could not import audio file.');
+    };
+    inp.click();
+  }
+
+  window._bsGridOn = false; window._bsGridStep = 16; window._bsGuidesOn = true;
+  window._bsSelNative = null; window._bsDragNative = null;
+
+  function getNativeLayoutMap(stickers) {
+    const rec = (stickers || []).find(s => s && s.type === 'layout');
+    return (rec && rec.els && typeof rec.els === 'object') ? rec.els : {};
+  }
+  function ensureNativeLayoutMap() {
+    if (!Array.isArray(myCloudData.stickers)) myCloudData.stickers = [];
+    let rec = myCloudData.stickers.find(s => s && s.type === 'layout');
+    if (!rec) { rec = { id: '__native_layout__', type: 'layout', els: {} }; myCloudData.stickers.push(rec); }
+    if (!rec.els || typeof rec.els !== 'object') rec.els = {};
+    return rec.els;
+  }
+  function applyNativeBannerLayout(stageEl, stickers) {
+    if (!stageEl) return;
+    const map = getNativeLayoutMap(stickers);
+    stageEl.querySelectorAll('[data-banner-el]').forEach(el => {
+      const k = el.getAttribute('data-banner-el');
+      const cfg = map[k];
+      if (cfg && (cfg.dx || cfg.dy || (cfg.scale && cfg.scale !== 1) || cfg.rot)) {
+        el.style.position = 'relative'; el.style.zIndex = '5'; el.style.transformOrigin = 'center center';
+        el.style.transform = `translate(${cfg.dx || 0}px, ${cfg.dy || 0}px) scale(${cfg.scale || 1}) rotate(${cfg.rot || 0}deg)`;
+      } else el.style.transform = '';
+    });
+  }
+  function applyAllFriendsBannerLayouts(friends) {
+    (friends || []).forEach(f => {
+      const p = f.profile || {};
+      const st = document.querySelector(`.banner-stage[data-fr-id="${CSS.escape(f.id || '')}"]`);
+      if (st) applyNativeBannerLayout(st, p.stickers || []);
+    });
+  }
+  function bsClearGuides() { document.querySelectorAll('#accountBannerStage .bs-guide-line').forEach(x => x.remove()); }
+  function bsDrawGuide(stage, orient, posPx, color) {
+    const d = document.createElement('div'); d.className = 'bs-guide-line';
+    d.style.cssText = orient === 'v'
+      ? `position:absolute;top:0;bottom:0;left:${posPx}px;width:1px;background:${color};z-index:99;pointer-events:none;box-shadow:0 0 3px ${color};`
+      : `position:absolute;left:0;right:0;top:${posPx}px;height:1px;background:${color};z-index:99;pointer-events:none;box-shadow:0 0 3px ${color};`;
+    stage.appendChild(d);
+  }
+  function bsUpdateGridOverlay() {
+    const stage = document.getElementById('accountBannerStage');
+    if (!stage) return;
+    let ov = document.getElementById('bsGridOverlay');
+    if (!isBannerEditMode || !window._bsGridOn) { if (ov) ov.remove(); return; }
+    if (!ov) { ov = document.createElement('div'); ov.id = 'bsGridOverlay'; ov.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:2;'; stage.appendChild(ov); }
+    const g = Math.max(4, Math.min(64, parseInt(window._bsGridStep, 10) || 16));
+    ov.style.backgroundImage = 'linear-gradient(to right, rgba(29,185,84,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(29,185,84,0.22) 1px, transparent 1px)';
+    ov.style.backgroundSize = `${g}px ${g}px`;
+  }
+  function bsRenderProToolbar() {
+    const panel = document.getElementById('bannerStudioPanel');
+    if (!panel) return;
+    let bar = document.getElementById('bsProToolbar');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'bsProToolbar';
+      bar.style.cssText = 'margin:6px 0;padding:6px;border:1px solid var(--border-main);background:var(--bg-box);border-radius:var(--rt-r-sm);display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11px;';
+      const insp = document.getElementById('stickerInspectorBox');
+      if (insp) panel.insertBefore(bar, insp); else panel.appendChild(bar);
+    }
+    bar.innerHTML =
+      `<button class="btn-classic" style="padding:3px 8px;font-size:11px;" onclick="window._bsGridOn=!window._bsGridOn;bsUpdateGridOverlay();bsRenderProToolbar()">Grid: ${window._bsGridOn ? 'ON' : 'OFF'}</button>` +
+      `<label style="display:inline-flex;align-items:center;gap:3px;">Step:<input type="number" min="4" max="64" value="${window._bsGridStep}" style="width:44px;padding:2px 4px;font-size:11px;" class="retro-input" onchange="window._bsGridStep=Math.max(4,Math.min(64,+this.value||16));bsUpdateGridOverlay()">px</label>` +
+      `<button class="btn-classic" style="padding:3px 8px;font-size:11px;" onclick="window._bsGuidesOn=!window._bsGuidesOn;bsRenderProToolbar()">Smart Guides: ${window._bsGuidesOn ? 'ON' : 'OFF'}</button>` +
+      `<button class="btn-classic" style="padding:3px 8px;font-size:11px;color:#d9534f;" onclick="bsResetAllNative()">↺ Reset Native Layout</button>`;
+    bsRenderNativeInspector();
+  }
+  function bsRenderNativeInspector() {
+    const insp = document.getElementById('stickerInspectorBox');
+    if (!insp || !window._bsSelNative) return;
+    const k = window._bsSelNative;
+    const labels = { avatar: 'Avatar', name: 'Name & #Tag', status: 'Status', mood: 'Mood Pill', plays: 'Plays Pill', bio: 'Bio Box' };
+    const map = ensureNativeLayoutMap();
+    const cfg = map[k] || { dx: 0, dy: 0, scale: 1, rot: 0 };
+    const pct = Math.round((cfg.scale || 1) * 100);
+    insp.innerHTML =
+      `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;"><b>Selected Element: ${labels[k] || k}</b>` +
+      `<button class="btn-classic" style="padding:2px 7px;font-size:10px;" onclick="bsResetNativeEl('${k}')">↺ Reset ${labels[k] || k}</button></div>` +
+      `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:11px;">` +
+      `<label>Scale <span id="bsNatScaleVal">${pct}%</span>: <input type="range" min="40" max="220" value="${pct}" oninput="bsUpdateNativeProp('${k}','scale',this.value/100)"></label>` +
+      `<label>Rotate <span id="bsNatRotVal">${cfg.rot || 0}&deg;</span>: <input type="range" min="-180" max="180" value="${cfg.rot || 0}" oninput="bsUpdateNativeProp('${k}','rot',parseInt(this.value,10))"></label></div>`;
+  }
+  window.bsUpdateNativeProp = function(k, prop, val) {
+    const map = ensureNativeLayoutMap();
+    if (!map[k]) map[k] = { dx: 0, dy: 0, scale: 1, rot: 0 };
+    map[k][prop] = prop === 'scale' ? Math.round(val * 100) / 100 : val;
+    if (prop === 'scale') { const el = document.getElementById('bsNatScaleVal'); if (el) el.textContent = Math.round(val * 100) + '%'; }
+    if (prop === 'rot') { const el = document.getElementById('bsNatRotVal'); if (el) el.innerHTML = val + '&deg;'; }
+    applyNativeBannerLayout(document.getElementById('accountBannerStage'), myCloudData.stickers);
+    scheduleAutoProfileSync();
+  };
+  window.bsResetNativeEl = function(k) {
+    delete ensureNativeLayoutMap()[k];
+    applyNativeBannerLayout(document.getElementById('accountBannerStage'), myCloudData.stickers);
+    bsRenderNativeInspector(); scheduleAutoProfileSync();
+  };
+  window.bsResetAllNative = function() {
+    if (!Array.isArray(myCloudData.stickers)) return;
+    myCloudData.stickers = myCloudData.stickers.filter(s => !(s && s.type === 'layout'));
+    window._bsSelNative = null;
+    applyNativeBannerLayout(document.getElementById('accountBannerStage'), myCloudData.stickers);
+    scheduleAutoProfileSync();
+    if (typeof refreshBannerEditorPreview === 'function') refreshBannerEditorPreview();
+  };
+  function bsBindNativeElements() {
+    const stage = document.getElementById('accountBannerStage');
+    if (!stage) return;
+    applyNativeBannerLayout(stage, myCloudData.stickers || []);
+    bsUpdateGridOverlay();
+    if (isBannerEditMode) bsRenderProToolbar();
+    stage.querySelectorAll('[data-banner-el]').forEach(el => {
+      el.style.outline = (isBannerEditMode && window._bsSelNative === el.getAttribute('data-banner-el')) ? '2px dashed #1db954' : (isBannerEditMode ? '1px dotted rgba(29,185,84,0.45)' : '');
+      el.style.cursor = isBannerEditMode ? 'move' : '';
+      if (el.dataset.bsBound) return;
+      el.dataset.bsBound = '1';
+      el.addEventListener('pointerdown', e => {
+        if (!isBannerEditMode) return;
+        e.preventDefault(); e.stopPropagation();
+        const k = el.getAttribute('data-banner-el');
+        window._bsSelNative = k; selectedStickerId = null;
+        const map = ensureNativeLayoutMap();
+        if (!map[k]) map[k] = { dx: 0, dy: 0, scale: 1, rot: 0 };
+        const stRect = stage.getBoundingClientRect();
+        const scaleFactor = stRect.width / 480 || 1;
+        const peers = [];
+        stage.querySelectorAll('[data-banner-el], .sticker-item').forEach(o => {
+          if (o === el) return;
+          const r = o.getBoundingClientRect();
+          if (r.width < 2 || r.height < 2) return;
+          peers.push({ l:(r.left-stRect.left)/scaleFactor, cx:(r.left+r.width/2-stRect.left)/scaleFactor, r:(r.right-stRect.left)/scaleFactor, t:(r.top-stRect.top)/scaleFactor, cy:(r.top+r.height/2-stRect.top)/scaleFactor, b:(r.bottom-stRect.top)/scaleFactor });
+        });
+        const er = el.getBoundingClientRect();
+        window._bsDragNative = { k, el, stage, scaleFactor, peers, startX:e.clientX, startY:e.clientY, origDx:map[k].dx||0, origDy:map[k].dy||0, baseL:(er.left-stRect.left)/scaleFactor-(map[k].dx||0), baseT:(er.top-stRect.top)/scaleFactor-(map[k].dy||0), w:er.width/scaleFactor, h:er.height/scaleFactor, stW:480, stH:stRect.height/scaleFactor };
+        try { el.setPointerCapture(e.pointerId); } catch(_) {}
+        bsBindNativeElements(); bsRenderNativeInspector();
+      });
+    });
+  }
+  window.addEventListener('pointermove', e => {
+    const d = window._bsDragNative; if (!d) return;
+    e.preventDefault();
+    let dx = d.origDx + (e.clientX - d.startX) / d.scaleFactor;
+    let dy = d.origDy + (e.clientY - d.startY) / d.scaleFactor;
+    if (window._bsGridOn) { const g = Math.max(4, parseInt(window._bsGridStep, 10) || 16); dx = Math.round(dx / g) * g; dy = Math.round(dy / g) * g; }
+    bsClearGuides();
+    if (window._bsGuidesOn) {
+      const curL = d.baseL + dx, curCx = curL + d.w / 2, curR = curL + d.w;
+      const curT = d.baseT + dy, curCy = curT + d.h / 2, curB = curT + d.h;
+      const snapX = [d.stW / 2], snapY = [d.stH / 2];
+      d.peers.forEach(p => { snapX.push(p.l, p.cx, p.r); snapY.push(p.t, p.cy, p.b); });
+      let bestX = null, bestDx = 6;
+      for (const tx of snapX) for (const cx of [curL, curCx, curR]) if (Math.abs(tx - cx) < bestDx) { bestDx = Math.abs(tx - cx); bestX = { tx, diff: tx - cx }; }
+      if (bestX) { dx += bestX.diff; bsDrawGuide(d.stage, 'v', bestX.tx, '#ff2e93'); }
+      let bestY = null, bestDy = 6;
+      for (const ty of snapY) for (const cy of [curT, curCy, curB]) if (Math.abs(ty - cy) < bestDy) { bestDy = Math.abs(ty - cy); bestY = { ty, diff: ty - cy }; }
+      if (bestY) { dy += bestY.diff; bsDrawGuide(d.stage, 'h', bestY.ty, '#1db954'); }
+    }
+    const map = ensureNativeLayoutMap();
+    map[d.k].dx = Math.round(dx); map[d.k].dy = Math.round(dy);
+    applyNativeBannerLayout(d.stage, myCloudData.stickers);
+  });
+  function bsEndDragNative() { if (!window._bsDragNative) return; window._bsDragNative = null; bsClearGuides(); scheduleAutoProfileSync(); }
+  window.addEventListener('pointerup', bsEndDragNative);
+  window.addEventListener('pointercancel', bsEndDragNative);
+  (function hookBannerStudioPro() {
+    if (typeof toggleBannerEditMode === 'function') {
+      const _origToggle = toggleBannerEditMode;
+      toggleBannerEditMode = function() { _origToggle.apply(this, arguments); if (!isBannerEditMode) { window._bsSelNative = null; bsClearGuides(); } bsBindNativeElements(); };
+    }
+    if (typeof updateAccountPreviewOnly === 'function') {
+      const _origPrev = updateAccountPreviewOnly;
+      updateAccountPreviewOnly = function() { _origPrev.apply(this, arguments); bsBindNativeElements(); };
+    }
+    setInterval(() => {
+      if (currentTab === 'account' && document.getElementById('accountBannerStage')) {
+        const st = document.getElementById('accountBannerStage');
+        if (!st.dataset.bsInit) { st.dataset.bsInit = '1'; bsBindNativeElements(); }
+      }
+    }, 600);
+  })();
 
   (function initClipAndOfflineLive() {
     if (typeof audio !== 'undefined' && audio) {

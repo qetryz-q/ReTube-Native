@@ -103,6 +103,12 @@ object LocalBridgeServer {
                 path.startsWith("/api/vproxy/") -> serveProxyUrl(out, path.removePrefix("/api/vproxy/"), headers["range"], method == "HEAD")
                 path == "/api/profile/upload_avatar" -> handleImageUpload(out, headers["content-type"] ?: "", bodyBytes, isAvatar = true)
                 path == "/api/stickers/upload" -> handleImageUpload(out, headers["content-type"] ?: "", bodyBytes, isAvatar = false)
+                path == "/api/offline/import" -> handleLocalAudioImport(ctx, out, headers["content-type"] ?: "", bodyBytes)
+                path.startsWith("/api/offline/cover/") -> {
+                    val cid = path.removePrefix("/api/offline/cover/").substringBefore("?")
+                    val cf = OfflineManager.getOfflineCoverFile(ctx, cid)
+                    if (cf != null) sendBytes(out, 200, "image/jpeg", cf.readBytes()) else sendJson(out, 404, """{"error":"No cover"}""")
+                }
                 path.startsWith("/assets/") -> serveAsset(ctx, out, path.removePrefix("/assets/"), mimeFor(path))
                 path.startsWith("/api/stream/") -> serveStream(ctx, out, path.removePrefix("/api/stream/"), headers["range"], method == "HEAD")
                 path.startsWith("/api/prefetch/") -> {
@@ -158,7 +164,7 @@ object LocalBridgeServer {
                 val chunk = (end - start + 1).coerceAtLeast(0)
                 val hdr = buildString {
                     append("HTTP/1.1 ${if (partial) "206 Partial Content" else "200 OK"}\r\n")
-                    append("Content-Type: audio/mp4\r\nAccept-Ranges: bytes\r\nContent-Length: $chunk\r\n")
+                    append("Content-Type: ${OfflineManager.getOfflineMime(f)}\r\nAccept-Ranges: bytes\r\nContent-Length: $chunk\r\n")
                     if (partial) append("Content-Range: bytes $start-$end/$len\r\n")
                     append("Connection: close\r\n\r\n")
                 }
@@ -436,6 +442,32 @@ object LocalBridgeServer {
             }
         }
         return true
+    }
+
+    private fun handleLocalAudioImport(ctx: Context, out: OutputStream, contentType: String, raw: ByteArray) {
+        try {
+            val boundary = Regex("boundary=([^;\\s]+)").find(contentType)?.groupValues?.get(1)?.trim('"')
+                ?: throw Exception("Missing multipart boundary")
+            val sep = "--$boundary".toByteArray(Charsets.ISO_8859_1)
+            val filePart = extractMultipartFile(raw, sep) ?: throw Exception("No audio file")
+            val (fileName, _, fileBytes) = filePart
+            val (tr, err) = OfflineManager.importLocalTrack(ctx, fileName, fileBytes)
+            if (tr == null) { sendJson(out, 400, """{"ok":false,"error":"${(err ?: "Import failed").replace("\"", "'")}"}"""); return }
+            val j = kotlinx.serialization.json.buildJsonObject {
+                put("ok", kotlinx.serialization.json.JsonPrimitive(true))
+                put("track", kotlinx.serialization.json.buildJsonObject {
+                    put("videoId", kotlinx.serialization.json.JsonPrimitive(tr.id))
+                    put("title", kotlinx.serialization.json.JsonPrimitive(tr.title))
+                    put("artists", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.buildJsonObject { put("name", kotlinx.serialization.json.JsonPrimitive(tr.artist)) }) })
+                    put("thumbnails", kotlinx.serialization.json.buildJsonArray { if (tr.thumb.isNotBlank()) add(kotlinx.serialization.json.buildJsonObject { put("url", kotlinx.serialization.json.JsonPrimitive(tr.thumb)) }) })
+                    put("duration", kotlinx.serialization.json.JsonPrimitive(tr.duration))
+                    put("offline", kotlinx.serialization.json.JsonPrimitive(true))
+                })
+            }.toString()
+            sendJson(out, 200, j)
+        } catch (e: Exception) {
+            sendJson(out, 500, """{"ok":false,"error":"${(e.message ?: "Import error").replace("\"", "'")}"}""")
+        }
     }
 
     private fun handleImageUpload(out: OutputStream, contentType: String, raw: ByteArray, isAvatar: Boolean) {

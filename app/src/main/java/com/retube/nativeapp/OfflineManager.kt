@@ -247,9 +247,67 @@ object OfflineManager {
     fun offlineDir(ctx: Context): File = File(ctx.filesDir, "offline").apply { mkdirs() }
     private fun indexFile(ctx: Context): File = File(ctx.filesDir, "offline_index.json")
 
+    private val audioExts = listOf("m4a", "mp3", "flac", "ogg", "wav", "opus")
+    fun offlineCoverDir(ctx: Context): File = File(offlineDir(ctx), "covers").apply { mkdirs() }
+    fun getOfflineCoverFile(ctx: Context, vid: String): File? {
+        val f = File(offlineCoverDir(ctx), "$vid.jpg")
+        return if (f.exists() && f.length() > 128) f else null
+    }
     fun getOfflineFile(ctx: Context, vid: String): File? {
-        val f = File(offlineDir(ctx), "$vid.m4a")
-        return if (f.exists() && f.length() > 1024) f else null
+        val dir = offlineDir(ctx)
+        for (ext in audioExts) {
+            val f = File(dir, "$vid.$ext")
+            if (f.exists() && f.length() > 1024) return f
+        }
+        return null
+    }
+    fun getOfflineMime(file: File): String = when (file.extension.lowercase()) {
+        "mp3" -> "audio/mpeg"
+        "flac" -> "audio/flac"
+        "ogg", "opus" -> "audio/ogg"
+        "wav" -> "audio/wav"
+        else -> "audio/mp4"
+    }
+    fun importLocalTrack(ctx: Context, fileName: String, bytes: ByteArray): Pair<Track?, String?> {
+        if (bytes.size < 1024) return null to "File too small"
+        val rawExt = fileName.substringAfterLast('.', "").lowercase()
+        val ext = if (rawExt in audioExts) rawExt else "mp3"
+        val id = "loc_" + System.currentTimeMillis().toString(36) + "_" + (100..999).random()
+        val dst = File(offlineDir(ctx), "$id.$ext")
+        return try {
+            dst.writeBytes(bytes)
+            val mmr = android.media.MediaMetadataRetriever()
+            var title = fileName.substringBeforeLast('.').ifBlank { "Local Track" }
+            var artist = "Local Audio"
+            var durStr = ""
+            var thumb = ""
+            try {
+                mmr.setDataSource(dst.absolutePath)
+                mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim()?.takeIf { it.isNotBlank() }?.let { title = it }
+                (mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                    ?: mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST))
+                    ?.trim()?.takeIf { it.isNotBlank() }?.let { artist = it }
+                mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { ms ->
+                    val sec = (ms / 1000L).coerceAtLeast(0L)
+                    durStr = "${sec / 60}:${"%02d".format(sec % 60)}"
+                }
+                mmr.embeddedPicture?.takeIf { it.size > 128 }?.let { pic ->
+                    File(offlineCoverDir(ctx), "$id.jpg").writeBytes(pic)
+                    thumb = "/api/offline/cover/$id"
+                }
+            } catch (_: Exception) {
+            } finally {
+                runCatching { mmr.release() }
+            }
+            val tr = Track(id, title, artist, thumb, durStr)
+            saveIndex(ctx, listOf(tr) + listTracks(ctx))
+            savedVersion.incrementAndGet()
+            LocalBridgeServer.log("Imported local track: $title — $artist ($ext, ${bytes.size / 1024} KB)")
+            tr to null
+        } catch (e: Exception) {
+            dst.delete()
+            null to (e.message ?: "Import failed")
+        }
     }
 
     fun listTracks(ctx: Context): List<Track> = synchronized(lock) {
@@ -264,7 +322,7 @@ object OfflineManager {
     }
 
     fun deleteTrack(ctx: Context, vid: String): Boolean {
-        File(offlineDir(ctx), "$vid.m4a").delete()
+        audioExts.forEach { File(offlineDir(ctx), "$vid.$it").delete() }; File(offlineCoverDir(ctx), "$vid.jpg").delete()
         val cur = listTracks(ctx).filterNot { it.id == vid }
         saveIndex(ctx, cur)
         return true
