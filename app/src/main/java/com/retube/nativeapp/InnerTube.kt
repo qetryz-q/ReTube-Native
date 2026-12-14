@@ -10,7 +10,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.security.MessageDigest
 
 @Serializable
-data class Track(val id: String, val title: String, val artist: String, val thumb: String, val duration: String = "")
+data class Track(val id: String, val title: String, val artist: String, val thumb: String, val duration: String = "", val setVideoId: String = "")
 
 data class StreamResult(val url: String? = null, val userAgent: String? = null, val error: String? = null)
 
@@ -365,6 +365,17 @@ object InnerTube {
     private fun bestThumb(obj: JsonObject?): String =
         (((obj?.get("thumbnails") as? JsonArray)?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull ?: ""
 
+    private fun findSetVideoId(el: JsonElement?): String? {
+        if (el is JsonObject) {
+            val v = (el["playlistSetVideoId"] as? JsonPrimitive)?.contentOrNull ?: (el["setVideoId"] as? JsonPrimitive)?.contentOrNull
+            if (!v.isNullOrBlank()) return v
+            for (c in el.values) findSetVideoId(c)?.let { return it }
+        } else if (el is JsonArray) {
+            for (c in el) findSetVideoId(c)?.let { return it }
+        }
+        return null
+    }
+
     private fun findVideoId(el: JsonElement?): String? {
         if (el is JsonObject) {
             val v = (el["videoId"] as? JsonPrimitive)?.contentOrNull
@@ -385,7 +396,8 @@ object InnerTube {
         val artist = sub.split("•").firstOrNull()?.trim().orEmpty().ifBlank { "YouTube Music" }
         val thumb = bestThumb(((r["thumbnail"] as? JsonObject)?.get("musicThumbnailRenderer") as? JsonObject)?.get("thumbnail") as? JsonObject)
             .ifBlank { "https://i.ytimg.com/vi/$vid/hqdefault.jpg" }
-        return Track(vid, title, artist, thumb)
+        val svid = findSetVideoId(r["playlistItemData"]) ?: findSetVideoId(r["menu"]) ?: ""
+        return Track(vid, title, artist, thumb, "", svid)
     }
 
     private fun parseTwoRow(r: JsonObject): Track? {
@@ -679,6 +691,26 @@ object InnerTube {
             put("context", webRemixCtx()); put("playlistId", pid)
             put("actions", buildJsonArray {
                 add(buildJsonObject { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", videoId) })
+            })
+        }
+        val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse/edit_playlist?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
+        return root != null && (root["status"] as? JsonPrimitive)?.contentOrNull == "STATUS_SUCCEEDED"
+    }
+
+    suspend fun removeTrackFromPlaylist(playlistId: String, videoId: String, setVideoId: String? = null): Boolean {
+        val pid = playlistId.removePrefix("VL")
+        var svid = setVideoId?.trim().orEmpty()
+        if (svid.isBlank()) {
+            svid = fetchPlaylistTracks(pid).firstOrNull { it.id == videoId && it.setVideoId.isNotBlank() }?.setVideoId.orEmpty()
+        }
+        val body = buildJsonObject {
+            put("context", webRemixCtx()); put("playlistId", pid)
+            put("actions", buildJsonArray {
+                if (svid.isNotBlank()) {
+                    add(buildJsonObject { put("action", "ACTION_REMOVE_VIDEO"); put("removedVideoId", videoId); put("setVideoId", svid) })
+                } else {
+                    add(buildJsonObject { put("action", "ACTION_REMOVE_VIDEO_BY_VIDEO_ID"); put("removedVideoId", videoId) })
+                }
             })
         }
         val (root, _) = postJson("https://music.youtube.com/youtubei/v1/browse/edit_playlist?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")

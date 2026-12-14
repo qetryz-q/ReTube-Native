@@ -520,6 +520,8 @@
   .banner-foreground { position: relative; z-index: 10; }
   .banner-foreground.editing-pass { pointer-events: none; }
   .banner-foreground.editing-pass button, .banner-foreground.editing-pass input, .banner-foreground.editing-pass textarea { pointer-events: auto; }
+  .banner-foreground.editing-pass [data-banner-el] { pointer-events: auto !important; touch-action: none !important; user-select: none !important; -webkit-user-select: none !important; }
+  .banner-foreground.editing-pass [data-banner-el] * { pointer-events: none !important; }
   .sticker-item { position: absolute; transform-origin: center center; user-select: none; cursor: default; touch-action: none; filter: drop-shadow(1px 2px 2px rgba(0,0,0,0.35)); }
   .banner-stickers-layer.editing .sticker-item { cursor: grab; }
   .banner-stickers-layer.editing .sticker-item:active { cursor: grabbing; }
@@ -6299,12 +6301,16 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   function updateAccountPreviewOnly() {
     const stage = document.getElementById('accountBannerStage');
     if (!stage) return;
-    stage.classList.remove('card-banner-aero', 'card-banner-metro', 'card-banner-emo', 'card-banner-classic', 'card-banner-squiddle', 'card-banner-fmetro', 'card-banner-roblox', 'card-banner-myou');
-    stage.classList.add('profile-card', 'banner-stage', 'card-banner-' + (myCloudData.banner || 'aero'));
+    const targetBanner = 'card-banner-' + (myCloudData.banner || 'aero');
+    if (!stage.classList.contains(targetBanner)) {
+      stage.classList.remove('card-banner-aero', 'card-banner-metro', 'card-banner-emo', 'card-banner-classic', 'card-banner-squiddle', 'card-banner-fmetro', 'card-banner-roblox', 'card-banner-myou');
+      stage.classList.add('profile-card', 'banner-stage', targetBanner);
+    }
     const avWrap = document.getElementById('previewAvatarWrap') || stage.querySelector('.av-wrap');
-    if (avWrap) {
+    const targetFrame = 'frame-' + (myCloudData.frame || 'aero');
+    if (avWrap && !avWrap.classList.contains(targetFrame)) {
       avWrap.classList.remove('frame-aero', 'frame-metro', 'frame-emo', 'frame-msn', 'frame-none', 'frame-squiddle', 'frame-fmetro', 'frame-roblox', 'frame-myou');
-      avWrap.classList.add('av-wrap', 'frame-' + (myCloudData.frame || 'aero'));
+      avWrap.classList.add('av-wrap', targetFrame);
     }
     const acc = (appStatus && appStatus.account) || {};
     const prof = myCloudData.profile || {};
@@ -6346,8 +6352,8 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     if (txtBio && document.activeElement !== txtBio && myCloudData.bio !== undefined) txtBio.value = myCloudData.bio;
     const inpSt = document.getElementById('myBioStatus');
     if (inpSt && document.activeElement !== inpSt && myCloudData.status !== undefined) inpSt.value = myCloudData.status;
-    refreshBannerEditorPreview();
-    fitBannerStages();
+    refreshBannerEditorPreview(isBannerEditMode);
+    if (!isBannerEditMode) fitBannerStages();
   }
 
   // === CUSTOM SPRITE MOOD DROPDOWN ===
@@ -6482,11 +6488,11 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     const banner = (bannerEl ? bannerEl.value : myCloudData.banner) || 'aero';
     const stickers = myCloudData.stickers || [];
     Object.assign(myCloudData, { status: st, bio, mood, frame, banner, stickers });
-    if (currentTab === 'account') updateAccountPreviewOnly();
+    if (currentTab === 'account' && !isBannerEditMode) updateAccountPreviewOnly();
     const res = await syncLiveBeacon({ status: st, theme: themeIdx, frame, banner, bio, mood, stickers });
     if (res.ok && res.code) {
       if (copyCode && navigator.clipboard) navigator.clipboard.writeText(res.code).catch(()=>{});
-      if (currentTab === 'account') updateAccountPreviewOnly();
+      if (currentTab === 'account' && !isBannerEditMode) updateAccountPreviewOnly();
       if (copyCode) alert('Profile updated & Handshake code copied!\n\n' + res.code);
     }
   }
@@ -6628,8 +6634,8 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       draggingSticker = null;
       saveProfileDecorAndSync(false);
     } else {
-      const list = myCloudData.stickers || [];
-      if (list.length && !selectedStickerId) selectedStickerId = list[list.length - 1].id;
+      const list = (myCloudData.stickers || []).filter(x => x && x.type !== 'layout');
+      if (list.length && !selectedStickerId && !window._bsSelNative) selectedStickerId = list[list.length - 1].id;
     }
     const studio = document.getElementById('bannerStudioPanel');
     if (studio) studio.style.display = isBannerEditMode ? 'block' : 'none';
@@ -6743,8 +6749,14 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     if (!stk) return;
     const num = parseInt(val, 10);
     stk[prop] = num;
-    const layer = document.getElementById('accountStickersLayer');
-    if (layer) layer.innerHTML = renderBannerStickersHtml(myCloudData.stickers || [], true);
+    const stkEl = document.querySelector(`#accountStickersLayer .sticker-item[data-stk-id="${selectedStickerId}"]`);
+    if (stkEl) {
+      if (prop === 'size') stkEl.style.width = num + 'px';
+      else if (prop === 'rot') stkEl.style.transform = `translate(-50%, -50%) rotate(${num}deg)`;
+    } else {
+      const layer = document.getElementById('accountStickersLayer');
+      if (layer) layer.innerHTML = renderBannerStickersHtml(myCloudData.stickers || [], true);
+    }
     if (prop === 'size') {
       const lbl = document.getElementById('stkSizeVal');
       if (lbl) lbl.textContent = num + 'px';
@@ -6767,7 +6779,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   function deleteSelectedSticker() {
     if (!selectedStickerId) return;
     myCloudData.stickers = (myCloudData.stickers || []).filter(s => s.id !== selectedStickerId);
-    selectedStickerId = (myCloudData.stickers[0] && myCloudData.stickers[0].id) || null;
+    const _visStks = myCloudData.stickers.filter(x => x && x.type !== 'layout'); selectedStickerId = (_visStks[0] && _visStks[0].id) || null;
     refreshBannerEditorPreview();
     scheduleAutoProfileSync();
   }
@@ -6777,6 +6789,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     e.preventDefault();
     e.stopPropagation();
     selectedStickerId = id;
+    if (window._bsSelNative) { window._bsSelNative = null; document.querySelectorAll('#accountBannerStage [data-banner-el]').forEach(el => { el.style.outline = isBannerEditMode ? '1px dotted rgba(29,185,84,0.45)' : ''; }); }
     const stage = document.getElementById('accountStickersLayer');
     if (!stage) return;
     stage.querySelectorAll('.sticker-item').forEach(img => {
@@ -6853,7 +6866,8 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     const sel = list.find(s => s.id === selectedStickerId);
     if (!sel) {
       delete ctrl.dataset.stkId;
-      ctrl.innerHTML = '<span style="font-size:10px; color:var(--text-sub);">Click any sticker above to place it on your banner, then drag it directly on the card preview.</span>';
+      if (window._bsSelNative && typeof bsRenderNativeInspector === 'function') { bsRenderNativeInspector(); return; }
+      ctrl.innerHTML = '<span style="font-size:10px; color:var(--text-sub);">Tap any sticker or profile element (Avatar, Name, Status, Mood, Plays, Bio) on the banner to move, scale, or rotate it.</span>';
       return;
     }
     if (ctrl.dataset.stkId === sel.id && document.getElementById('stkSizeInput')) {
@@ -7498,8 +7512,19 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   async function removeFromCurrentPlaylist(idx) {
     const track = currentTracks[idx];
     if (!activePlaylistId || !track || !confirm(`Remove "${track.title}" from this playlist?`)) return;
-    const res = await (await fetch('/api/playlists/remove_track', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({playlistId: activePlaylistId, videoId: track.videoId, setVideoId: track.setVideoId}) })).json();
-    if (res.ok) openPlaylist(activePlaylistId, 'Playlist'); else alert('Error: ' + res.error);
+    const locList = (typeof getLocalPlTracks === 'function') ? getLocalPlTracks(activePlaylistId) : [];
+    const isLocal = String(track.videoId || '').startsWith('local_') || !!track.localImport || locList.some(x => x.videoId === track.videoId);
+    if (isLocal) {
+      const nextLoc = locList.filter(x => x.videoId !== track.videoId);
+      try { localStorage.setItem('rt_pl_local_' + activePlaylistId, JSON.stringify(nextLoc)); } catch(e) {}
+      openPlaylist(activePlaylistId, 'Playlist');
+      return;
+    }
+    try {
+      const res = await (await fetch('/api/playlists/remove_track', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({playlistId: activePlaylistId, videoId: track.videoId, setVideoId: track.setVideoId || ''}) })).json();
+      if (res && res.ok) openPlaylist(activePlaylistId, 'Playlist');
+      else alert('Error: ' + ((res && res.error) || 'Could not remove track'));
+    } catch (e) { alert('Error: ' + e.message); }
   }
 
   function updateAccountOnlineSections() {
@@ -9211,11 +9236,16 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       const insp = document.getElementById('stickerInspectorBox');
       if (insp) panel.insertBefore(bar, insp); else panel.appendChild(bar);
     }
+    const elBtns = [['avatar','Avatar'],['name','Name'],['status','Status'],['mood','Mood'],['plays','Plays'],['bio','Bio']].map(([k,lbl]) =>
+      `<button class="btn-classic${window._bsSelNative===k?' tab-sel':''}" style="padding:2px 7px;font-size:10px;" onclick="bsSelectNativeEl('${k}')">${lbl}</button>`
+    ).join('');
     bar.innerHTML =
+      `<div style="width:100%;display:flex;flex-wrap:wrap;gap:5px;align-items:center;">` +
       `<button class="btn-classic" style="padding:3px 8px;font-size:11px;" onclick="window._bsGridOn=!window._bsGridOn;bsUpdateGridOverlay();bsRenderProToolbar()">Grid: ${window._bsGridOn ? 'ON' : 'OFF'}</button>` +
       `<label style="display:inline-flex;align-items:center;gap:3px;">Step:<input type="number" min="4" max="64" value="${window._bsGridStep}" style="width:44px;padding:2px 4px;font-size:11px;" class="retro-input" onchange="window._bsGridStep=Math.max(4,Math.min(64,+this.value||16));bsUpdateGridOverlay()">px</label>` +
-      `<button class="btn-classic" style="padding:3px 8px;font-size:11px;" onclick="window._bsGuidesOn=!window._bsGuidesOn;bsRenderProToolbar()">Smart Guides: ${window._bsGuidesOn ? 'ON' : 'OFF'}</button>` +
-      `<button class="btn-classic" style="padding:3px 8px;font-size:11px;color:#d9534f;" onclick="bsResetAllNative()">↺ Reset Native Layout</button>`;
+      `<button class="btn-classic" style="padding:3px 8px;font-size:11px;" onclick="window._bsGuidesOn=!window._bsGuidesOn;bsRenderProToolbar()">Guides: ${window._bsGuidesOn ? 'ON' : 'OFF'}</button>` +
+      `<button class="btn-classic" style="padding:3px 8px;font-size:11px;color:#d9534f;" onclick="bsResetAllNative()">↺ Reset All</button></div>` +
+      `<div style="width:100%;display:flex;flex-wrap:wrap;gap:4px;align-items:center;"><span style="font-size:10px;opacity:0.75;">Elements:</span>${elBtns}</div>`;
     bsRenderNativeInspector();
   }
   function bsRenderNativeInspector() {
@@ -9242,6 +9272,14 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     applyNativeBannerLayout(document.getElementById('accountBannerStage'), myCloudData.stickers);
     scheduleAutoProfileSync();
   };
+  window.bsSelectNativeEl = function(k) {
+    window._bsSelNative = k; selectedStickerId = null;
+    document.querySelectorAll('#accountStickersLayer .sticker-item').forEach(img => img.classList.remove('selected'));
+    document.querySelectorAll('#accountBannerStage [data-banner-el]').forEach(el => {
+      el.style.outline = (isBannerEditMode && el.getAttribute('data-banner-el') === k) ? '2px dashed #1db954' : (isBannerEditMode ? '1px dotted rgba(29,185,84,0.45)' : '');
+    });
+    bsRenderProToolbar();
+  };
   window.bsResetNativeEl = function(k) {
     delete ensureNativeLayoutMap()[k];
     applyNativeBannerLayout(document.getElementById('accountBannerStage'), myCloudData.stickers);
@@ -9260,7 +9298,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     if (!stage) return;
     applyNativeBannerLayout(stage, myCloudData.stickers || []);
     bsUpdateGridOverlay();
-    if (isBannerEditMode) bsRenderProToolbar();
+    if (isBannerEditMode && !document.getElementById('bsProToolbar')) bsRenderProToolbar();
     stage.querySelectorAll('[data-banner-el]').forEach(el => {
       el.style.outline = (isBannerEditMode && window._bsSelNative === el.getAttribute('data-banner-el')) ? '2px dashed #1db954' : (isBannerEditMode ? '1px dotted rgba(29,185,84,0.45)' : '');
       el.style.cursor = isBannerEditMode ? 'move' : '';

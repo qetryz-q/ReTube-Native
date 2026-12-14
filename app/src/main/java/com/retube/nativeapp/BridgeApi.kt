@@ -39,6 +39,7 @@ class BridgeApi(private val ctx: Context) {
         put("artists", buildJsonArray { add(buildJsonObject { put("name", t.artist) }) })
         put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", t.thumb) }) })
         put("duration", t.duration); put("resultType", "song")
+        if (t.setVideoId.isNotBlank()) put("setVideoId", t.setVideoId)
     }
 
     private fun loadTracks(key: String): List<Track> = try {
@@ -388,6 +389,16 @@ class BridgeApi(private val ctx: Context) {
                     200 to if (ok) """{"ok":true}""" else """{"ok":false,"error":"Could not add to playlist"}"""
                 }
             }
+            path == "/api/playlists/remove_track" -> {
+                val pid = (body?.get("playlistId") as? JsonPrimitive)?.contentOrNull ?: ""
+                val vid = (body?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: ""
+                val svid = (body?.get("setVideoId") as? JsonPrimitive)?.contentOrNull
+                if (pid.isBlank() || vid.isBlank()) 400 to """{"ok":false,"error":"Missing playlistId or videoId"}"""
+                else {
+                    val ok = InnerTube.removeTrackFromPlaylist(pid, vid, svid)
+                    200 to if (ok) """{"ok":true}""" else """{"ok":false,"error":"Could not remove from playlist"}"""
+                }
+            }
             path == "/api/offline/progress" -> {
                 val active = OfflineManager.activeJobs("music")
                 200 to buildJsonObject {
@@ -461,7 +472,16 @@ class BridgeApi(private val ctx: Context) {
                 val dir = OfflineManager.offlineDir(ctx).absolutePath
                 200 to buildJsonObject { put("download_dir", dir); put("is_custom", false) }.toString()
             }
-            path == "/api/check_update" -> 200 to """{"update_available":false,"current":"native-0.4.0"}"""
+            path == "/api/check_update" -> 200 to AppUpdater.checkUpdateJson(ctx)
+            path == "/api/update/download" -> {
+                val url = (body?.get("url") as? JsonPrimitive)?.contentOrNull ?: ""
+                200 to AppUpdater.startDownload(ctx, url)
+            }
+            path == "/api/update/status" -> 200 to AppUpdater.statusJson()
+            path == "/api/update/install" -> {
+                val ok = AppUpdater.installDownloadedApk(ctx)
+                200 to buildJsonObject { put("ok", ok); put("state", AppUpdater.state); put("error", AppUpdater.errorMsg) }.toString()
+            }
             else -> 200 to """{"ok":true}"""
         }
     }

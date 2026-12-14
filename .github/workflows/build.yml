@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,3 +24,16 @@ jobs:
         with:
           name: ReTube-Native-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish Rolling Latest Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ReTube-Native-latest.apk
+          COMMIT_MSG="$(git log -1 --pretty=%B | head -n 6)"
+          NOTES="$(printf 'build:%s\ncommit:%s\n\n%s' "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA::7}" "${COMMIT_MSG}")"
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest --title "ReTube Native Build #${GITHUB_RUN_NUMBER}" --notes "${NOTES}"
+            gh release upload latest ReTube-Native-latest.apk --clobber
+          else
+            gh release create latest ReTube-Native-latest.apk --title "ReTube Native Build #${GITHUB_RUN_NUMBER}" --notes "${NOTES}"
+          fi
