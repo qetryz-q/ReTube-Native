@@ -647,7 +647,7 @@ class BridgeApi(private val ctx: Context) {
             path == "/api/offline/video/pause" -> { OfflineManager.pauseVideoDownloads(ctx); 200 to """{"ok":true,"paused":true}""" }
             path == "/api/offline/video/resume" -> { OfflineManager.resumeVideoDownloads(ctx); 200 to """{"ok":true,"paused":false}""" }
             path == "/api/offline/video/cancel" -> {
-                val jid = (body?.get("jobId") as? JsonPrimitive)?.contentOrNull
+                val jid = (runCatching { json.parseToJsonElement(bodyStr) as? JsonObject }.getOrNull()?.get("jobId") as? JsonPrimitive)?.contentOrNull
                 OfflineManager.cancelVideoDownloads(ctx, jid)
                 200 to """{"ok":true}"""
             }
