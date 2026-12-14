@@ -102,7 +102,9 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun updateMediaState(t: String, a: String, c: String, p: Boolean, d: Long, pos: Long) {}
+        fun updateMediaState(t: String, a: String, c: String, p: Boolean, d: Long, pos: Long) {
+            MediaNotifService.update(applicationContext, t, a, c, p, d, pos)
+        }
 
         @JavascriptInterface
         fun exportLogs(text: String) {
@@ -146,6 +148,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activeInstance = this
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -317,7 +320,28 @@ class MainActivity : ComponentActivity() {
         loginOverlay?.let { rootLayout.removeView(it) }; loginOverlay = null
     }
 
+    override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
+    }
+
     companion object {
+        @Volatile var activeInstance: MainActivity? = null
+
+        fun dispatchMediaCommand(cmd: String, arg: Long = 0L) {
+            val act = activeInstance ?: return
+            val js = when (cmd) {
+                "play" -> "if(typeof audio!=='undefined') audio.play().catch(function(){});"
+                "pause" -> "if(typeof audio!=='undefined') audio.pause();"
+                "toggle" -> "if(typeof togglePlay==='function') togglePlay(); else if(typeof audio!=='undefined'){ if(audio.paused) audio.play().catch(function(){}); else audio.pause(); }"
+                "next" -> "if(typeof nextTrack==='function') nextTrack();"
+                "prev" -> "if(typeof prevTrack==='function') prevTrack();"
+                "seek" -> "if(typeof audio!=='undefined' && isFinite(audio.duration)){ audio.currentTime = " + (arg / 1000.0) + "; }"
+                else -> return
+            }
+            act.runOnUiThread { runCatching { act.webView.evaluateJavascript(js, null) } }
+        }
+
         private val INJECT_JS = """
             (function(){
               if (!document.getElementById('rtAndroidAppCss')) {

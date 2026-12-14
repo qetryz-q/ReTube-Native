@@ -5873,10 +5873,23 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     }
   }
 
+  window._rtMediaMeta = { title: 'ReTube', artist: '', thumb: '' };
+  function syncNativeMediaNotif() {
+    try {
+      if (!window.AndroidBridge || typeof window.AndroidBridge.updateMediaState !== 'function') return;
+      const m = window._rtMediaMeta || {};
+      if (!m.title || m.title === 'ReTube') return;
+      const durMs = (audio && isFinite(audio.duration) && audio.duration > 0) ? Math.round(audio.duration * 1000) : 0;
+      const posMs = (audio && isFinite(audio.currentTime) && audio.currentTime > 0) ? Math.round(audio.currentTime * 1000) : 0;
+      window.AndroidBridge.updateMediaState(String(m.title), String(m.artist || ''), String(m.thumb || ''), Boolean(audio && !audio.paused), durMs, posMs);
+    } catch(e) {}
+  }
   function updateMediaSession(track, artist, thumb) {
+    window._rtMediaMeta = { title: (track && track.title) || 'ReTube', artist: artist || 'Unknown', thumb: thumb || '' };
+    syncNativeMediaNotif();
     if (!('mediaSession' in navigator)) return;
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: track.title || 'ReTube', artist: artist || 'Unknown', album: 'ReTube 2007',
+      title: track.title || 'ReTube', artist: artist || 'Unknown', album: 'ReTube',
       artwork: thumb ? [{ src: thumb, sizes: '512x512', type: 'image/jpeg' }] : []
     });
     navigator.mediaSession.setActionHandler('play', () => audio.play());
@@ -5884,6 +5897,9 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     navigator.mediaSession.setActionHandler('previoustrack', () => prevTrack());
     navigator.mediaSession.setActionHandler('nexttrack', () => nextTrack());
   }
+  ['play', 'pause', 'loadedmetadata', 'seeked'].forEach(ev => {
+    try { audio.addEventListener(ev, () => syncNativeMediaNotif()); } catch(e) {}
+  });
 
   function toggleShuffleMode() { isShuffle = !isShuffle; document.getElementById('shuffleBtn').classList.toggle('active-toggle', isShuffle); }
   function toggleRepeatMode() { isRepeat = !isRepeat; audio.loop = isRepeat; document.getElementById('repeatBtn').classList.toggle('active-toggle', isRepeat); }

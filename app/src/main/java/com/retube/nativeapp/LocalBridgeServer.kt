@@ -527,16 +527,18 @@ object LocalBridgeServer {
         return null
     }
 
-    private fun verifyDirectImage(url: String, ua: String): Boolean {
+    private fun verifyDirectImage(client: okhttp3.OkHttpClient, url: String, ua: String): Boolean {
         if (!url.startsWith("http://") && !url.startsWith("https://")) return false
         return runCatching {
-            val req = Request.Builder().url(url)
-                .header("User-Agent", ua)
-                .header("Range", "bytes=0-31")
-                .get().build()
-            ReTubeApp.http.newCall(req).execute().use { r ->
+            val headReq = Request.Builder().url(url).header("User-Agent", ua).head().build()
+            client.newCall(headReq).execute().use { r ->
                 val ct = (r.header("Content-Type") ?: "").lowercase()
-                (r.code in 200..299) && ct.startsWith("image/")
+                if (r.code in 200..299 && (ct.startsWith("image/") || ct.contains("octet-stream"))) return@runCatching true
+            }
+            val getReq = Request.Builder().url(url).header("User-Agent", ua).get().build()
+            client.newCall(getReq).execute().use { r ->
+                val ct = (r.header("Content-Type") ?: "").lowercase()
+                (r.code in 200..299) && (ct.startsWith("image/") || ct.contains("octet-stream"))
             }
         }.getOrDefault(false)
     }
@@ -551,53 +553,74 @@ object LocalBridgeServer {
             else -> "png"
         }
         val safeName = "avatar.$ext"
+        val upClient = ReTubeApp.http.newBuilder()
+            .connectTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        log("Uploading $safeName (${bytes.size / 1024} KB, $mime)...")
 
-        // 1. freeimage.host (supports PNG/JPG/WEBP/GIF permanently on iili.io)
         runCatching {
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("key", "6d207e02198a847aa98d0a2a901485a5")
                 .addFormDataPart("action", "upload").addFormDataPart("format", "json")
                 .addFormDataPart("source", safeName, bytes.toRequestBody(mt)).build()
-            ReTubeApp.http.newCall(Request.Builder().url("https://freeimage.host/api/1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
+            upClient.newCall(Request.Builder().url("https://freeimage.host/api/1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
                 val txt = r.body?.string() ?: ""
                 val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+iili\\.io[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
                     ?: Regex("\"display_url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
-                if (!u.isNullOrBlank() && verifyDirectImage(u, ua)) return u to "freeimage.host"
+                if (!u.isNullOrBlank() && verifyDirectImage(upClient, u, ua)) return u to "freeimage.host"
+                log("freeimage.host skipped: HTTP ${r.code} ${txt.take(120)}")
             }
-        }
-        // 2. catbox.moe (verified against 404/503 before accepting)
+        }.onFailure { log("freeimage.host err: ${it.message}") }
+
+        runCatching {
+            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("files[]", safeName, bytes.toRequestBody(mt)).build()
+            upClient.newCall(Request.Builder().url("https://pomf2.lain.la/upload.php").post(body).header("User-Agent", ua).build()).execute().use { r ->
+                val txt = r.body?.string() ?: ""
+                val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
+                if (!u.isNullOrBlank() && verifyDirectImage(upClient, u, ua)) return u to "pomf2.lain.la"
+                log("pomf2.lain.la skipped: HTTP ${r.code} ${txt.take(120)}")
+            }
+        }.onFailure { log("pomf2.lain.la err: ${it.message}") }
+
         runCatching {
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("reqtype", "fileupload")
                 .addFormDataPart("fileToUpload", safeName, bytes.toRequestBody(mt)).build()
-            ReTubeApp.http.newCall(Request.Builder().url("https://catbox.moe/user/api.php").post(body).header("User-Agent", ua).build()).execute().use { r ->
+            upClient.newCall(Request.Builder().url("https://catbox.moe/user/api.php").post(body).header("User-Agent", ua).build()).execute().use { r ->
                 val txt = r.body?.string()?.trim() ?: ""
-                if (r.isSuccessful && txt.startsWith("https://files.catbox.moe/") && verifyDirectImage(txt, ua)) {
+                if (r.isSuccessful && txt.startsWith("https://files.catbox.moe/") && verifyDirectImage(upClient, txt, ua)) {
                     return txt to "catbox.moe"
                 }
+                log("catbox.moe skipped: HTTP ${r.code} ${txt.take(120)}")
             }
-        }
-        // 3. uguu.se (verified direct link)
+        }.onFailure { log("catbox.moe err: ${it.message}") }
+
         runCatching {
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("files[]", safeName, bytes.toRequestBody(mt)).build()
-            ReTubeApp.http.newCall(Request.Builder().url("https://uguu.se/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
+            upClient.newCall(Request.Builder().url("https://uguu.se/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
                 val txt = r.body?.string() ?: ""
                 val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
-                if (!u.isNullOrBlank() && verifyDirectImage(u, ua)) return u to "uguu.se"
+                if (!u.isNullOrBlank() && verifyDirectImage(upClient, u, ua)) return u to "uguu.se"
+                log("uguu.se skipped: HTTP ${r.code} ${txt.take(120)}")
             }
-        }
-        // 4. tmpfiles.org direct /dl/ URL fallback
+        }.onFailure { log("uguu.se err: ${it.message}") }
+
         runCatching {
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("file", safeName, bytes.toRequestBody(mt)).build()
-            ReTubeApp.http.newCall(Request.Builder().url("https://tmpfiles.org/api/v1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
+            upClient.newCall(Request.Builder().url("https://tmpfiles.org/api/v1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
                 val txt = r.body?.string() ?: ""
                 val rawUrl = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
                 val direct = rawUrl?.replace("tmpfiles.org/", "tmpfiles.org/dl/")
-                if (!direct.isNullOrBlank() && verifyDirectImage(direct, ua)) return direct to "tmpfiles.org"
+                if (!direct.isNullOrBlank() && verifyDirectImage(upClient, direct, ua)) return direct to "tmpfiles.org"
+                log("tmpfiles.org skipped: HTTP ${r.code} ${txt.take(120)}")
             }
-        }
+        }.onFailure { log("tmpfiles.org err: ${it.message}") }
+
         return null
     }
 }
