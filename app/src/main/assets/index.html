@@ -5170,7 +5170,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
 .rt-play-fab { border-radius: var(--rt-r-pill) !important; }
 
   /* === STAGE 3: THEME-AWARE SETTINGS & MATERIAL 3 STUDIO === */
-  .rt-set-wrap { max-width: 740px; display: flex; flex-direction: column; gap: 12px; padding-bottom: 18px; }
+  .rt-set-wrap { max-width: 740px; width: 100%; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px; }
   .rt-set-search { width: 100%; padding: 9px 12px; border-radius: var(--rt-r-sm, 6px); border: 1px solid var(--border-main); background: var(--bg-box); color: var(--text-main); font-size: 12.5px; box-sizing: border-box; outline: none; }
   .rt-set-sec-title { font-size: 11px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; opacity: 0.8; margin: 4px 0 -4px 4px; color: var(--text-link); }
   .rt-set-card { background: var(--bg-box); border: 1px solid var(--border-box); border-radius: var(--rt-r, 8px); overflow: hidden; }
@@ -5246,22 +5246,99 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   body.theme-myou.rt-art-circle #pview-cover,
   body.theme-myou.rt-art-circle #npCover { border-radius: 50% !important; }
 
-  /* Mini-Player Styles (Material 3) */
-  body.theme-myou.rt-mini-docked #miniPlayerBar { left: 0 !important; right: 0 !important; margin: 0 !important; border-radius: 16px 16px 0 0 !important; bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important; }
-  body.theme-myou.rt-mini-floating #miniPlayerBar { left: 12px !important; right: 12px !important; margin: 0 !important; border-radius: 999px !important; bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important; box-shadow: 0 8px 24px rgba(0,0,0,0.42) !important; }
-  body.theme-myou.rt-mini-glass #miniPlayerBar { left: 10px !important; right: 10px !important; margin: 0 !important; border-radius: 22px !important; bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important; background: color-mix(in srgb, var(--myou-surf2) 72%, transparent) !important; backdrop-filter: blur(18px) saturate(1.5) !important; -webkit-backdrop-filter: blur(18px) saturate(1.5) !important; border: 1px solid rgba(255,255,255,0.22) !important; }
+  /* Global Full Player & Button Alignment Safeguards (all themes, zero overflow/clipping) */
+  #fullPlayerOverlay .retro-window { max-height: 92dvh !important; display: flex !important; flex-direction: column !important; box-sizing: border-box !important; }
+  #fullPlayerOverlay .win-body { overflow-y: auto !important; -webkit-overflow-scrolling: touch; flex: 1 1 auto !important; min-height: 0 !important; }
+  #fullPlayerOverlay #mainPlayBtn { white-space: nowrap !important; flex-shrink: 0 !important; }
+  .btn-classic, .btn-green { display: inline-flex; align-items: center; justify-content: center; gap: 4px; vertical-align: middle; box-sizing: border-box; }
 
-  /* Now Playing Styles (Material 3: Expressive M3 vs Compact vs Classic) */
-  body.theme-myou.rt-player-expressive #fullPlayerOverlay .retro-window { border-radius: 34px !important; padding-bottom: 6px !important; }
-  body.theme-myou.rt-player-expressive #fullPlayerOverlay #pview-cover { width: min(82vw, 320px) !important; height: min(82vw, 320px) !important; border-radius: 30px !important; box-shadow: 0 22px 50px rgba(0,0,0,0.58) !important; margin: 6px auto 14px auto !important; }
-  body.theme-myou.rt-player-expressive #fullPlayerOverlay .full-lcd-title { font-size: 21px !important; text-align: center !important; letter-spacing: -0.3px !important; }
-  body.theme-myou.rt-player-expressive #fullPlayerOverlay .full-lcd-artist { font-size: 14px !important; text-align: center !important; }
-  body.theme-myou.rt-player-expressive #fullPlayerOverlay #mainPlayBtn { padding: 14px 30px !important; font-size: 15px !important; border-radius: 26px !important; }
+  /* Mini-Player Styles (Material 3 — Corner Radius slider applies to mini-player too!) */
+  body.theme-myou.rt-mini-docked #miniPlayerBar { left: 0 !important; right: 0 !important; margin: 0 !important; border-radius: var(--rt-ui-radius, 16px) var(--rt-ui-radius, 16px) 0 0 !important; bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important; }
+  body.theme-myou.rt-mini-floating #miniPlayerBar { left: 10px !important; right: 10px !important; margin: 0 !important; border-radius: calc(var(--rt-ui-radius, 18px) + 6px) !important; bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important; box-shadow: 0 8px 24px rgba(0,0,0,0.42) !important; }
+
+  /* Now Playing Styles (Material 3: Classic / Expressive M3 / Compact — fits cleanly without clipping) */
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay .retro-window { border-radius: 32px !important; }
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay #pview-cover { width: min(72vw, 272px) !important; height: min(72vw, 272px) !important; border-radius: calc(var(--rt-ui-radius, 18px) + 10px) !important; box-shadow: 0 18px 42px rgba(0,0,0,0.55) !important; margin: 4px auto 10px auto !important; }
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay .full-lcd-title { font-size: 19px !important; text-align: center !important; letter-spacing: -0.2px !important; }
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay .full-lcd-artist { font-size: 13px !important; text-align: center !important; }
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay #mainPlayBtn { padding: 11px 24px !important; font-size: 14px !important; border-radius: 999px !important; }
   body.theme-myou.rt-player-compact #fullPlayerOverlay .retro-window { min-height: auto !important; border-radius: 22px !important; }
-  body.theme-myou.rt-player-compact #fullPlayerOverlay #pview-cover { width: min(46vw, 170px) !important; height: min(46vw, 170px) !important; border-radius: 14px !important; margin: 2px auto 6px auto !important; }
+  body.theme-myou.rt-player-compact #fullPlayerOverlay #pview-cover { width: min(44vw, 165px) !important; height: min(44vw, 165px) !important; border-radius: 14px !important; margin: 2px auto 6px auto !important; }
   body.theme-myou.rt-player-compact #fullPlayerOverlay .full-lcd { padding: 3px 4px !important; }
   body.theme-myou.rt-player-compact #fullPlayerOverlay .full-lcd-title { font-size: 14px !important; }
   body.theme-myou.rt-player-compact #fullPlayerOverlay .main-transport { margin: 4px 0 !important; gap: 6px !important; }
+
+  /* === APPLE iOS 26 LIQUID GLASS MODE (Material 3 Full-UI, never touches friend banners or other themes) === */
+  body.theme-myou.rt-liquid-glass {
+    background-color: var(--myou-bg) !important;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 15% 10%, color-mix(in srgb, var(--myou-acc) 26%, transparent) 0%, transparent 65%),
+      radial-gradient(ellipse 75% 55% at 88% 82%, color-mix(in srgb, var(--myou-sec) 24%, transparent) 0%, transparent 65%),
+      radial-gradient(ellipse 60% 45% at 50% 45%, color-mix(in srgb, var(--myou-surf2) 35%, transparent) 0%, transparent 70%) !important;
+    background-attachment: fixed !important;
+  }
+  body.theme-myou.rt-liquid-glass #container { background: transparent !important; }
+  body.theme-myou.rt-liquid-glass #mobileTopBar {
+    background: color-mix(in srgb, var(--myou-shell) var(--rt-lg-op, 42%), transparent) !important;
+    backdrop-filter: blur(var(--rt-lg-blur, 22px)) saturate(1.85) brightness(1.06) !important;
+    -webkit-backdrop-filter: blur(var(--rt-lg-blur, 22px)) saturate(1.85) brightness(1.06) !important;
+    border-bottom: 1px solid rgba(255,255,255,var(--rt-lg-border, 0.22)) !important;
+    box-shadow: inset 0 -1px 0 rgba(255,255,255,0.08), 0 4px 20px rgba(0,0,0,0.22) !important;
+  }
+  body.theme-myou.rt-liquid-glass #mobileBottomNav {
+    background: color-mix(in srgb, var(--myou-shell) var(--rt-lg-op, 42%), transparent) !important;
+    backdrop-filter: blur(var(--rt-lg-blur, 22px)) saturate(1.9) brightness(1.08) !important;
+    -webkit-backdrop-filter: blur(var(--rt-lg-blur, 22px)) saturate(1.9) brightness(1.08) !important;
+    border-top: 1px solid rgba(255,255,255,var(--rt-lg-border, 0.24)) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,var(--rt-lg-shine, 0.34)), 0 -6px 26px rgba(0,0,0,0.3) !important;
+  }
+  body.theme-myou.rt-liquid-glass #miniPlayerBar {
+    background: color-mix(in srgb, var(--myou-surf2) var(--rt-lg-op, 42%), transparent) !important;
+    backdrop-filter: blur(var(--rt-lg-blur, 22px)) saturate(1.95) brightness(1.08) !important;
+    -webkit-backdrop-filter: blur(var(--rt-lg-blur, 22px)) saturate(1.95) brightness(1.08) !important;
+    border: 1px solid rgba(255,255,255,var(--rt-lg-border, 0.26)) !important;
+    box-shadow: inset 0 1.5px 0 rgba(255,255,255,var(--rt-lg-shine, 0.38)), inset 0 -1px 0 rgba(255,255,255,0.08), 0 10px 30px rgba(0,0,0,0.38) !important;
+  }
+  body.theme-myou.rt-liquid-glass .rt-set-card,
+  body.theme-myou.rt-liquid-glass .rt-hero-mix,
+  body.theme-myou.rt-liquid-glass .rt-q-row,
+  body.theme-myou.rt-liquid-glass .rt-wide-card,
+  body.theme-myou.rt-liquid-glass .rt-g2-card,
+  body.theme-myou.rt-liquid-glass .wave-card,
+  body.theme-myou.rt-liquid-glass .media-card,
+  body.theme-myou.rt-liquid-glass .track-row,
+  body.theme-myou.rt-liquid-glass .playlist-banner,
+  body.theme-myou.rt-liquid-glass #searchBox,
+  body.theme-myou.rt-liquid-glass #fullPlayerOverlay .retro-window,
+  body.theme-myou.rt-liquid-glass #updateModalOverlay .retro-window {
+    background: color-mix(in srgb, var(--myou-surf) var(--rt-lg-op, 42%), transparent) !important;
+    backdrop-filter: blur(var(--rt-lg-blur, 22px)) saturate(1.85) brightness(1.05) !important;
+    -webkit-backdrop-filter: blur(var(--rt-lg-blur, 22px)) saturate(1.85) brightness(1.05) !important;
+    border: 1px solid rgba(255,255,255,var(--rt-lg-border, 0.20)) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,var(--rt-lg-shine, 0.30)), inset 0 -1px 0 rgba(255,255,255,0.06), 0 8px 26px rgba(0,0,0,0.28) !important;
+  }
+  body.theme-myou.rt-liquid-glass .rt-chip:not(.active),
+  body.theme-myou.rt-liquid-glass .mob-lib-chip:not(.active),
+  body.theme-myou.rt-liquid-glass .mob-icon-btn {
+    background: color-mix(in srgb, var(--myou-surf2) 48%, transparent) !important;
+    border: 1px solid rgba(255,255,255,0.18) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22) !important;
+  }
+  body.theme-myou.rt-liquid-glass.rt-myou-light {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 15% 10%, color-mix(in srgb, var(--myou-acc) 32%, transparent) 0%, transparent 65%),
+      radial-gradient(ellipse 75% 55% at 88% 82%, color-mix(in srgb, var(--myou-sec) 26%, transparent) 0%, transparent 65%) !important;
+  }
+  body.theme-myou.rt-liquid-glass.rt-myou-light .rt-set-card,
+  body.theme-myou.rt-liquid-glass.rt-myou-light #miniPlayerBar,
+  body.theme-myou.rt-liquid-glass.rt-myou-light #mobileTopBar,
+  body.theme-myou.rt-liquid-glass.rt-myou-light #mobileBottomNav,
+  body.theme-myou.rt-liquid-glass.rt-myou-light .rt-q-row,
+  body.theme-myou.rt-liquid-glass.rt-myou-light .rt-hero-mix {
+    background: color-mix(in srgb, #FFFFFF var(--rt-lg-op, 56%), transparent) !important;
+    border-color: rgba(255,255,255,0.68) !important;
+    box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.9), 0 8px 24px rgba(30,20,60,0.12) !important;
+  }
 
   /* Track List Density (Playlists/Search .track-row AND Home .rt-q-row) */
   body.rt-density-compact .track-row { padding: 3px 6px !important; gap: 6px !important; }
@@ -5670,6 +5747,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     const sqHidden = localStorage.getItem('rt_squiddle_hidden') === '1';
     if (companion) companion.style.display = (curTheme === 'theme-squiddle' && !sqHidden) ? 'flex' : 'none';
     const myouPal = applyMyouPalette();
+    if (typeof applyUiCustomizationPrefs === 'function') applyUiCustomizationPrefs(true);
     const coverPal = {
       '': ['#DDE8F6', '#003399'],
       'theme-winamp': ['#162B16', '#55FF55'],
@@ -7768,7 +7846,8 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   const RT_UI_DEFAULTS = {
     myouMode: 'dark', dynamicArt: false, radius: 18, playerStyle: 'classic',
     miniStyle: 'floating', density: 'comfortable', artShape: 'rounded',
-    perfMode: false, autoRadio: true
+    perfMode: false, autoRadio: true,
+    liquidGlass: false, lgBlur: 22, lgOpacity: 40, lgShine: 55
   };
   function getUiPrefs() {
     try { return Object.assign({}, RT_UI_DEFAULTS, JSON.parse(localStorage.getItem('rt_ui_prefs_v1') || '{}')); }
@@ -7786,46 +7865,58 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   function setUiPref(key, val, rerender = false) {
     const p = getUiPrefs(); p[key] = val;
     try { localStorage.setItem('rt_ui_prefs_v1', JSON.stringify(p)); } catch(e) {}
-    applyUiCustomizationPrefs();
+    applyUiCustomizationPrefs(false);
     if (rerender && currentTab === 'settings') renderSettingsPage();
   }
   window._rtDynColorCache = window._rtDynColorCache || {};
-  function applyUiCustomizationPrefs() {
+  function applyUiCustomizationPrefs(skipPalette = false) {
     const p = getUiPrefs();
     const b = document.body;
     const r = document.documentElement.style;
     const rad = Math.max(0, Math.min(28, parseInt(p.radius, 10) || 18));
     const radSm = Math.max(2, Math.round(rad * 0.65));
+    const lgBlur = Math.max(6, Math.min(34, parseInt(p.lgBlur, 10) || 22));
+    const lgOp = Math.max(16, Math.min(82, parseInt(p.lgOpacity, 10) || 40));
+    const lgShine = Math.max(0, Math.min(100, parseInt(p.lgShine, 10) || 55));
     r.setProperty('--rt-ui-radius', rad + 'px');
     r.setProperty('--rt-ui-radius-sm', radSm + 'px');
+    r.setProperty('--rt-lg-blur', lgBlur + 'px');
+    r.setProperty('--rt-lg-op', lgOp + '%');
+    r.setProperty('--rt-lg-shine', (lgShine / 140).toFixed(2));
+    r.setProperty('--rt-lg-border', (0.10 + (lgShine / 280)).toFixed(2));
     b.classList.toggle('rt-custom-rad', true);
     b.classList.toggle('rt-myou-oled', p.myouMode === 'oled');
     b.classList.toggle('rt-myou-light', p.myouMode === 'light');
+    b.classList.toggle('rt-liquid-glass', !!p.liquidGlass && !p.perfMode);
     b.classList.toggle('rt-density-compact', p.density === 'compact');
     b.classList.toggle('rt-density-cozy', p.density === 'cozy');
     b.classList.toggle('rt-art-square', p.artShape === 'square');
     b.classList.toggle('rt-art-circle', p.artShape === 'circle');
     b.classList.toggle('rt-mini-docked', p.miniStyle === 'docked');
-    b.classList.toggle('rt-mini-floating', p.miniStyle === 'floating');
-    b.classList.toggle('rt-mini-glass', p.miniStyle === 'glass');
+    b.classList.toggle('rt-mini-floating', p.miniStyle !== 'docked');
     b.classList.toggle('rt-player-expressive', p.playerStyle === 'expressive');
     b.classList.toggle('rt-player-compact', p.playerStyle === 'compact');
     b.classList.toggle('rt-perf-mode', !!p.perfMode);
     if (!window._rtActiveCustomId && themes[themeIdx] === 'theme-myou') {
       if (p.dynamicArt) extractDynamicArtColor();
-      else if (typeof applyMyouPalette === 'function') applyMyouPalette();
+      else if (!skipPalette && typeof applyMyouPalette === 'function') applyMyouPalette();
     }
   }
   function applyDynamicHexToMyou(hex) {
     if (!hex || typeof hexMix !== 'function' || themes[themeIdx] !== 'theme-myou' || window._rtActiveCustomId) return;
+    const p = getUiPrefs();
     const rt = document.documentElement.style;
-    rt.setProperty('--myou-bg', hexMix('#141016', hex, 0.22));
-    rt.setProperty('--myou-shell', hexMix('#1B151F', hex, 0.26));
-    rt.setProperty('--myou-surf', hexMix('#241C29', hex, 0.30));
-    rt.setProperty('--myou-surf2', hexMix('#302537', hex, 0.38));
-    rt.setProperty('--myou-acc', hexMix(hex, '#FFFFFF', 0.45));
-    rt.setProperty('--myou-acc-ink', hexMix('#140C10', hex, 0.15));
+    if (p.myouMode === 'dark') {
+      rt.setProperty('--myou-bg', hexMix('#141016', hex, 0.22));
+      rt.setProperty('--myou-shell', hexMix('#1B151F', hex, 0.26));
+      rt.setProperty('--myou-surf', hexMix('#241C29', hex, 0.30));
+      rt.setProperty('--myou-surf2', hexMix('#302537', hex, 0.38));
+    }
+    const acc = p.myouMode === 'light' ? hexMix(hex, '#201824', 0.25) : hexMix(hex, '#FFFFFF', 0.45);
+    rt.setProperty('--myou-acc', acc);
+    rt.setProperty('--myou-acc-ink', p.myouMode === 'light' ? '#FFFFFF' : hexMix('#140C10', hex, 0.15));
     rt.setProperty('--myou-sec', hex);
+    if (typeof makeMyouWaveDataUrl === 'function') rt.setProperty('--myou-wave-svg', makeMyouWaveDataUrl(acc));
   }
   async function extractDynamicArtColor(explicitUrl) {
     const p = getUiPrefs();
@@ -7935,12 +8026,37 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
             </div>
           </div>
           <div class="rt-set-row-col">
-            <div class="rt-set-lbl">Mini-Player Style</div>
+            <div class="rt-set-lbl">Mini-Player Layout</div>
             <div class="rt-chip-row">
-              ${[['floating','Floating Pill'],['docked','Docked Bar'],['glass','Frosted Glass']].map(([k,lbl]) =>
-                `<button class="rt-chip ${p.miniStyle===k?'active':''}" onclick="setUiPref('miniStyle','${k}',true)">${lbl}</button>`).join('')}
+              ${[['floating','Floating'],['docked','Docked Bar']].map(([k,lbl]) =>
+                `<button class="rt-chip ${(p.miniStyle==='docked'?'docked':'floating')===k?'active':''}" onclick="setUiPref('miniStyle','${k}',true)">${lbl}</button>`).join('')}
             </div>
           </div>
+          <div class="rt-set-row">
+            <div class="rt-set-info">
+              <div class="rt-set-lbl">Liquid Glass (iOS Style)</div>
+              <div class="rt-set-sub">Full-UI refractive translucent glass for cards, bars, mini-player &amp; full player</div>
+            </div>
+            <label class="rt-sw"><input type="checkbox" ${p.liquidGlass?'checked':''} onchange="setUiPref('liquidGlass',this.checked,true)"><span class="rt-sw-track"></span></label>
+          </div>
+          ${p.liquidGlass ? `
+          <div class="rt-set-row-col" style="padding-top:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div class="rt-set-lbl" style="font-size:11.5px;">Glass Blur</div>
+              <span class="rt-val-pill" id="rtLgBlurVal">${p.lgBlur}px</span>
+            </div>
+            <input type="range" min="8" max="32" step="2" value="${p.lgBlur}" style="width:100%;" oninput="document.getElementById('rtLgBlurVal').textContent=this.value+'px';setUiPref('lgBlur',parseInt(this.value,10),false)">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+              <div class="rt-set-lbl" style="font-size:11.5px;">Glass Frost / Opacity</div>
+              <span class="rt-val-pill" id="rtLgOpVal">${p.lgOpacity}%</span>
+            </div>
+            <input type="range" min="18" max="78" step="2" value="${p.lgOpacity}" style="width:100%;" oninput="document.getElementById('rtLgOpVal').textContent=this.value+'%';setUiPref('lgOpacity',parseInt(this.value,10),false)">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+              <div class="rt-set-lbl" style="font-size:11.5px;">Specular Edge Glow</div>
+              <span class="rt-val-pill" id="rtLgShineVal">${p.lgShine}%</span>
+            </div>
+            <input type="range" min="0" max="100" step="5" value="${p.lgShine}" style="width:100%;" oninput="document.getElementById('rtLgShineVal').textContent=this.value+'%';setUiPref('lgShine',parseInt(this.value,10),false)">
+          </div>` : ''}
           <div class="rt-set-row-col">
             <div class="rt-set-lbl">Cover Art Shape</div>
             <div class="rt-chip-row">
@@ -7985,7 +8101,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
               <div class="rt-set-lbl">Audio Loudness Normalization</div>
               <div class="rt-set-sub">Keep volume consistent between YouTube &amp; local tracks</div>
             </div>
-            <label class="rt-sw"><input type="checkbox" ${isNorm?'checked':''} onchange="if(typeof toggleNorm==='function')toggleNorm();renderSettingsPage();"><span class="rt-sw-track"></span></label>
+            <label class="rt-sw"><input type="checkbox" ${isNorm?'checked':''} onchange="if(typeof toggleNormalizer==='function')toggleNormalizer();renderSettingsPage();"><span class="rt-sw-track"></span></label>
           </div>
           <div class="rt-set-row">
             <div class="rt-set-info">
@@ -8433,6 +8549,74 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     if (!updateIsMandatory) closeUpdateModal(false);
   }
 
+
+  let _updPollTimer = null;
+  async function startInAppUpdate() {
+    if (!pendingUpdateUrl) { alert('No APK download URL found.'); return; }
+    const dlBtn = document.getElementById('updDownloadBtn');
+    const pw = document.getElementById('updProgressWrap');
+    const bar = document.getElementById('updProgressBar');
+    const pct = document.getElementById('updProgressPct');
+    const lbl = document.getElementById('updProgressLabel');
+    if (pw) pw.style.display = 'block';
+    if (bar) bar.style.width = '2%';
+    if (pct) pct.textContent = '0%';
+    if (lbl) lbl.textContent = 'Downloading APK in app...';
+    if (dlBtn) { dlBtn.disabled = true; dlBtn.textContent = 'Downloading...'; }
+    try {
+      const r = await fetch('/api/update/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: pendingUpdateUrl })
+      });
+      const d = await r.json();
+      if (!d || d.ok === false) {
+        if (lbl) lbl.textContent = 'Error: ' + (d && d.error ? d.error : 'Download failed');
+        if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = 'Retry Download'; }
+        return;
+      }
+      if (_updPollTimer) clearInterval(_updPollTimer);
+      _updPollTimer = setInterval(async () => {
+        try {
+          const st = await (await fetch('/api/update/status')).json();
+          const p = Math.max(0, Math.min(100, Number(st.progress || 0)));
+          const dlMb = ((st.downloaded || 0) / 1048576).toFixed(1);
+          const totMb = st.total > 0 ? ((st.total) / 1048576).toFixed(1) : '?';
+          if (bar) bar.style.width = p + '%';
+          if (pct) pct.textContent = p + '%';
+          if (st.state === 'downloading') {
+            if (lbl) lbl.textContent = `Downloading APK (${dlMb} / ${totMb} MB)...`;
+          } else if (st.state === 'ready') {
+            clearInterval(_updPollTimer); _updPollTimer = null;
+            if (bar) bar.style.width = '100%';
+            if (pct) pct.textContent = '100%';
+            if (lbl) lbl.textContent = 'APK ready — confirm installation (app will restart automatically)';
+            if (dlBtn) {
+              dlBtn.disabled = false;
+              dlBtn.textContent = 'Install APK';
+              dlBtn.onclick = async () => { await fetch('/api/update/install', { method: 'POST' }); };
+            }
+          } else if (st.state === 'permission_needed') {
+            clearInterval(_updPollTimer); _updPollTimer = null;
+            if (lbl) lbl.textContent = 'Allow "Install unknown apps" for ReTube, then tap Install APK';
+            if (dlBtn) {
+              dlBtn.disabled = false;
+              dlBtn.textContent = 'Install APK';
+              dlBtn.onclick = async () => { await fetch('/api/update/install', { method: 'POST' }); };
+            }
+          } else if (st.state === 'error') {
+            clearInterval(_updPollTimer); _updPollTimer = null;
+            if (lbl) lbl.textContent = 'Download error: ' + (st.error || 'Unknown');
+            if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = 'Retry Download'; dlBtn.onclick = startInAppUpdate; }
+          }
+        } catch(e) {}
+      }, 400);
+    } catch (e) {
+      if (lbl) lbl.textContent = 'Network error: ' + e.message;
+      if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = 'Retry Download'; }
+    }
+  }
+
   async function checkForAppUpdates(forceTest = false) {
     try {
       const url = forceTest ? '/api/check_update?mock=1' : '/api/check_update';
@@ -8453,7 +8637,8 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       const dlBtn = document.getElementById('updDownloadBtn');
       if (closeBtn) closeBtn.style.display = isMandatory ? 'none' : '';
       if (skipBtn) skipBtn.style.display = isMandatory ? 'none' : '';
-      if (dlBtn) dlBtn.textContent = isMandatory ? 'Download Required Update' : 'Download from GitHub';
+      if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = isMandatory ? 'Download & Install Now' : 'Download & Install'; dlBtn.onclick = startInAppUpdate; }
+      const pw = document.getElementById('updProgressWrap'); if (pw) pw.style.display = 'none';
       document.getElementById('updWinTitle').textContent = data.is_test
         ? 'ReTube — Update Popup (TEST MODE)'
         : (isMandatory ? '★ ReTube — Mandatory Update Required' : 'ReTube — New Update Available');
@@ -8629,9 +8814,9 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
         <input id="customProxyInp" class="retro-input" style="flex:1; min-width:180px;" placeholder="Optional proxy (http://host:port or socks5://127.0.0.1:1080)" value="${escapeHtml(st.custom_proxy_url || '')}">
         <button class="btn-classic" onclick="updateBypassConfig()">Save Proxy</button>
       </div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
         <button class="btn-classic" id="bypassProbeBtn" onclick="runBypassProbeNow()">&#9889; Run Smart Blockcheck</button>
-        <a class="btn-classic" href="/api/debug/log?download=1" download="retube_debug.log" style="text-decoration:none; display:inline-block;">&#128196; Save Debug Log</a>
+        <a class="btn-classic" href="/api/debug/log?download=1" download="retube_debug.log" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center;">&#128196; Save Debug Log</a>
         <button class="btn-green" id="installByedpiBtn" onclick="installByedpiEngine()">${st.byedpi_installed ? '✓ ByeDPI (ciadpi) Installed — Reinstall' : '↓ Install ByeDPI Engine (ciadpi)'}</button>
       </div>
     `;
@@ -9387,6 +9572,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     window._rtCustomThemeMeta = parsed;
     const wasVideoMode = document.body.classList.contains('video-mode');
     document.body.className = 'theme-custom' + (wasVideoMode ? ' video-mode' : '');
+    if (typeof applyUiCustomizationPrefs === 'function') applyUiCustomizationPrefs(true);
     const skinBtn = document.getElementById('bannerSkinBtn');
     if (skinBtn) skinBtn.textContent = '[Skin: ' + parsed.name + ']';
     const subTag = document.getElementById('bannerSubTag');
