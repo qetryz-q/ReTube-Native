@@ -5169,42 +5169,50 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
 .rt-hero-badge, .rt-hero-btn, .rt-shelf-tag, .rt-icon-pill, .mob-nav-pill, .mob-lib-chip { border-radius: var(--rt-r-pill) !important; }
 .rt-play-fab { border-radius: var(--rt-r-pill) !important; }
 
-  /* === STAGE 3: PIXELMUSIC / MATERIAL 3 EXPRESSIVE SETTINGS & CUSTOMIZATION === */
-  .rt-set-wrap { max-width: 740px; display: flex; flex-direction: column; gap: 14px; padding-bottom: 18px; }
-  .rt-set-search { width: 100%; padding: 10px 14px; border-radius: var(--rt-ui-radius, 16px); border: 1px solid var(--border-main); background: var(--bg-box); color: var(--text-main); font-size: 13px; box-sizing: border-box; outline: none; }
-  .rt-set-sec-title { font-size: 11px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase; opacity: 0.75; margin: 4px 0 -6px 6px; color: var(--text-link); }
-  .rt-set-card { background: var(--bg-box); border: 1px solid var(--border-box); border-radius: var(--rt-ui-radius, 18px); overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
-  .rt-set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid rgba(128,128,128,0.16); }
+  /* === STAGE 3: THEME-AWARE SETTINGS & MATERIAL 3 STUDIO === */
+  .rt-set-wrap { max-width: 740px; display: flex; flex-direction: column; gap: 12px; padding-bottom: 18px; }
+  .rt-set-search { width: 100%; padding: 9px 12px; border-radius: var(--rt-r-sm, 6px); border: 1px solid var(--border-main); background: var(--bg-box); color: var(--text-main); font-size: 12.5px; box-sizing: border-box; outline: none; }
+  .rt-set-sec-title { font-size: 11px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; opacity: 0.8; margin: 4px 0 -4px 4px; color: var(--text-link); }
+  .rt-set-card { background: var(--bg-box); border: 1px solid var(--border-box); border-radius: var(--rt-r, 8px); overflow: hidden; }
+  .rt-set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; border-bottom: 1px solid rgba(128,128,128,0.18); }
   .rt-set-row:last-child { border-bottom: none; }
-  .rt-set-row-col { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-bottom: 1px solid rgba(128,128,128,0.16); }
+  .rt-set-row-col { display: flex; flex-direction: column; gap: 8px; padding: 11px 13px; border-bottom: 1px solid rgba(128,128,128,0.18); }
   .rt-set-row-col:last-child { border-bottom: none; }
   .rt-set-info { flex: 1; min-width: 0; }
-  .rt-set-lbl { font-size: 13px; font-weight: 700; color: var(--text-main); line-height: 1.25; }
+  .rt-set-lbl { font-size: 12.5px; font-weight: 700; color: var(--text-main); line-height: 1.25; }
   .rt-set-sub { font-size: 11px; color: var(--text-sub); margin-top: 2px; line-height: 1.3; }
-  .rt-sw { position: relative; display: inline-block; width: 46px; height: 26px; flex-shrink: 0; }
+  .rt-sw { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
   .rt-sw input { opacity: 0; width: 0; height: 0; }
-  .rt-sw-track { position: absolute; inset: 0; border-radius: 99px; background: rgba(128,128,128,0.35); border: 1px solid rgba(128,128,128,0.4); transition: 0.2s; cursor: pointer; }
-  .rt-sw-track:before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: 0.2s cubic-bezier(.34,1.56,.64,1); box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
-  .rt-sw input:checked + .rt-sw-track { background: var(--myou-acc, #1db954); border-color: transparent; }
-  .rt-sw input:checked + .rt-sw-track:before { transform: translateX(20px); background: var(--myou-acc-ink, #0b1a10); }
+  .rt-sw-track { position: absolute; inset: 0; border-radius: 99px; background: rgba(128,128,128,0.35); border: 1px solid var(--border-main); transition: 0.2s; cursor: pointer; }
+  .rt-sw-track:before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.35); }
+  .rt-sw input:checked + .rt-sw-track { background: var(--rt-accent, var(--btn-green-bg, #2e7d32)); border-color: transparent; }
+  .rt-sw input:checked + .rt-sw-track:before { transform: translateX(20px); background: #fff; }
   .rt-chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .rt-chip { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--border-main); background: var(--bg-alt); color: var(--text-main); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: transform 0.12s, background 0.15s; }
-  .rt-chip:active { transform: scale(0.95); }
-  .rt-chip.active { background: var(--myou-acc, #1db954); color: var(--myou-acc-ink, #000); border-color: transparent; font-weight: 700; }
+  .rt-chip { padding: 5px 11px; border-radius: var(--rt-r-sm, 6px); border: 1px solid var(--border-main); background: var(--bg-alt); color: var(--text-main); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .rt-chip.active { background: var(--rt-accent, var(--btn-green-bg, #2e7d32)); color: #fff; border-color: transparent; font-weight: 700; }
   .rt-val-pill { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 700; background: rgba(128,128,128,0.2); color: var(--text-main); }
+  body.theme-myou .rt-set-card { background: var(--myou-surf) !important; border-color: rgba(255,255,255,0.09) !important; border-radius: var(--rt-ui-radius, 18px) !important; }
+  body.theme-myou .rt-set-search { background: var(--myou-surf) !important; border-color: rgba(255,255,255,0.12) !important; border-radius: 99px !important; }
+  body.theme-myou .rt-chip { border-radius: 99px !important; background: var(--myou-surf2) !important; border-color: rgba(255,255,255,0.1) !important; color: var(--myou-text) !important; }
+  body.theme-myou .rt-chip.active { background: var(--myou-acc) !important; color: var(--myou-acc-ink) !important; border-color: transparent !important; }
+  body.theme-myou .rt-sw input:checked + .rt-sw-track { background: var(--myou-acc) !important; }
+  body.theme-myou .rt-sw input:checked + .rt-sw-track:before { background: var(--myou-acc-ink) !important; }
   body.theme-myou.rt-myou-oled { --myou-bg: #000000 !important; --myou-shell: #050507 !important; --myou-surf: #0D0D11 !important; --myou-surf2: #16161D !important; --bg-main: #000000 !important; --bg-box: #0D0D11 !important; }
   body.theme-myou.rt-myou-light { --myou-bg: #F6F4FA !important; --myou-shell: #FFFFFF !important; --myou-surf: #EFEBF6 !important; --myou-surf2: #E4DDF0 !important; --myou-text: #1B1822 !important; --myou-sub: #5D566B !important; --bg-main: #F6F4FA !important; --bg-box: #FFFFFF !important; --bg-alt: #EFEBF6 !important; --text-main: #1B1822 !important; --text-sub: #5D566B !important; --border-main: #D2C8E4 !important; --border-box: #DDD4EC !important; }
-  body.rt-custom-rad .media-card, body.rt-custom-rad .track-row, body.rt-custom-rad .playlist-banner, body.rt-custom-rad .rt-set-card { border-radius: var(--rt-ui-radius, 14px) !important; }
+  body.theme-myou.rt-myou-light .rt-set-card { background: #FFFFFF !important; border-color: #DDD4EC !important; }
+  body.theme-myou.rt-custom-rad .media-card, body.theme-myou.rt-custom-rad .track-row, body.theme-myou.rt-custom-rad .playlist-banner, body.theme-myou.rt-custom-rad .rt-set-card { border-radius: var(--rt-ui-radius, 18px) !important; }
+  body.theme-myou.rt-art-square .track-thumb, body.theme-myou.rt-art-square .card-art, body.theme-myou.rt-art-square #playerCoverImg { border-radius: 4px !important; }
+  body.theme-myou.rt-art-circle .track-thumb, body.theme-myou.rt-art-circle .card-art { border-radius: 50% !important; }
+  body.theme-myou.rt-mini-docked #miniPlayerBar { left: 0 !important; right: 0 !important; margin: 0 !important; border-radius: 16px 16px 0 0 !important; bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important; }
+  body.theme-myou.rt-mini-floating #miniPlayerBar { left: 12px !important; right: 12px !important; margin: 0 !important; border-radius: 999px !important; bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important; box-shadow: 0 8px 24px rgba(0,0,0,0.42) !important; }
+  body.theme-myou.rt-mini-glass #miniPlayerBar { left: 10px !important; right: 10px !important; margin: 0 !important; border-radius: 22px !important; bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important; background: color-mix(in srgb, var(--myou-surf2) 72%, transparent) !important; backdrop-filter: blur(18px) saturate(1.5) !important; -webkit-backdrop-filter: blur(18px) saturate(1.5) !important; border: 1px solid rgba(255,255,255,0.22) !important; }
+  body.theme-myou.rt-player-expressive #playerCoverImg { width: 270px !important; height: 270px !important; border-radius: 24px !important; box-shadow: 0 16px 40px rgba(0,0,0,0.5) !important; }
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay .retro-window { border-radius: 28px !important; }
+  body.theme-myou.rt-player-compact #playerCoverImg { width: 170px !important; height: 170px !important; border-radius: 12px !important; }
   body.rt-density-compact .track-row { padding: 4px 6px !important; gap: 6px !important; }
   body.rt-density-compact .track-thumb { width: 32px !important; height: 32px !important; }
   body.rt-density-cozy .track-row { padding: 10px 10px !important; gap: 10px !important; }
   body.rt-density-cozy .track-thumb { width: 48px !important; height: 48px !important; }
-  body.rt-art-square .track-thumb, body.rt-art-square .card-art, body.rt-art-square #playerCoverImg { border-radius: 2px !important; }
-  body.rt-art-circle .track-thumb, body.rt-art-circle .card-art { border-radius: 50% !important; }
-  body.rt-mini-floating #miniPlayerBar { left: 10px !important; right: 10px !important; bottom: 66px !important; border-radius: 22px !important; box-shadow: 0 8px 24px rgba(0,0,0,0.42) !important; }
-  body.rt-mini-glass #miniPlayerBar { left: 8px !important; right: 8px !important; bottom: 64px !important; border-radius: 20px !important; backdrop-filter: blur(18px) saturate(1.4) !important; -webkit-backdrop-filter: blur(18px) saturate(1.4) !important; background: rgba(20,20,26,0.72) !important; }
-  body.rt-player-expressive #playerCoverImg { border-radius: 22px !important; box-shadow: 0 14px 36px rgba(0,0,0,0.45) !important; }
-  body.rt-player-compact #playerCoverImg { max-width: 190px !important; max-height: 190px !important; border-radius: 10px !important; }
   body.rt-perf-mode *, body.rt-perf-mode *::before, body.rt-perf-mode *::after { transition: none !important; animation: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
 </style>
@@ -5376,23 +5384,18 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
         </div>
       </div>
       <div style="background:var(--bg-alt); color:var(--text-main); border:1px solid var(--border-box); border-radius:3px; padding:8px 10px; max-height:140px; overflow-y:auto; font-family:var(--font-main); font-size:11px; line-height:1.45; white-space:pre-wrap; margin-bottom:8px;" id="updNotesBox"></div>
-      <div style="background:var(--bg-blue); border:1px solid var(--border-main); border-radius:3px; padding:6px 8px; font-size:10.5px; color:var(--text-main); margin-bottom:10px; line-height:1.35;">
-        <b>Easy Update:</b> Your Google sign-in, playlists, friends &amp; banner stickers are stored safely in your system profile and will load automatically in the new version.
+      <div id="updProgressWrap" style="display:none; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; font-size:10.5px; margin-bottom:4px;">
+          <span id="updProgressLabel">Downloading APK...</span>
+          <b id="updProgressPct">0%</b>
+        </div>
+        <div style="height:8px; background:var(--bg-alt); border:1px solid var(--border-main); border-radius:99px; overflow:hidden;">
+          <div id="updProgressBar" style="height:100%; width:0%; background:#1db954; transition:width 0.2s ease;"></div>
+        </div>
       </div>
       <div style="display:flex; justify-content:flex-end; gap:6px; flex-wrap:wrap;">
-        <button class="btn-classic" id="updStayBtn" onclick="closeUpdateModal(true)">Stay on Current Version</button>
-        <button class="btn-green" id="updDownloadBtn" onclick="openGithubDownload()">Download from GitHub</button>
-      </div>
-    </div>
-  </div>
-</div>
-      <div style="background:#FFF; border:1px inset #666; padding:6px 8px; max-height:130px; overflow-y:auto; font-family:'Courier New',monospace; font-size:10.5px; white-space:pre-wrap; margin-bottom:8px;" id="updNotesBox"></div>
-      <div style="background:#EEF4FA; border:1px solid #6E99C9; padding:5px 7px; font-size:10px; color:#1B365D; margin-bottom:10px;">
-        <b>Easy Update:</b> Your Google sign-in, playlists, friends &amp; banner stickers are stored safely in your system profile and will load automatically in the new version.
-      </div>
-      <div style="display:flex; justify-content:flex-end; gap:6px; flex-wrap:wrap;">
-        <button class="btn-classic" id="updSkipBtn" onclick="closeUpdateModal(true)">Stay on Current Version</button>
-        <button class="btn-green" id="updDownloadBtn" onclick="openGithubDownload()">Download from GitHub</button>
+        <button class="btn-classic" id="updSkipBtn" onclick="closeUpdateModal(true)">Later</button>
+        <button class="btn-green" id="updDownloadBtn" onclick="startInAppUpdate()">Update Now</button>
       </div>
     </div>
   </div>
@@ -7702,13 +7705,22 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   }
 
   const RT_UI_DEFAULTS = {
-    myouMode: 'dark', dynamicArt: false, radius: 16, playerStyle: 'classic',
-    miniStyle: 'docked', density: 'comfortable', artShape: 'rounded',
-    perfMode: false, autoRadio: true, defVidQ: 'auto'
+    myouMode: 'dark', dynamicArt: false, radius: 18, playerStyle: 'classic',
+    miniStyle: 'floating', density: 'comfortable', artShape: 'rounded',
+    perfMode: false, autoRadio: true
   };
   function getUiPrefs() {
     try { return Object.assign({}, RT_UI_DEFAULTS, JSON.parse(localStorage.getItem('rt_ui_prefs_v1') || '{}')); }
     catch(e) { return Object.assign({}, RT_UI_DEFAULTS); }
+  }
+  function getMtSettings() {
+    try { return Object.assign({ defaultQuality: 720, sponsorBlock: true, hideShorts: false }, JSON.parse(localStorage.getItem('mytube_settings') || '{}')); }
+    catch(e) { return { defaultQuality: 720, sponsorBlock: true, hideShorts: false }; }
+  }
+  function setMtSetting(k, v, rerender = true) {
+    const m = getMtSettings(); m[k] = v;
+    try { localStorage.setItem('mytube_settings', JSON.stringify(m)); } catch(e) {}
+    if (rerender && currentTab === 'settings') renderSettingsPage();
   }
   function setUiPref(key, val, rerender = false) {
     const p = getUiPrefs(); p[key] = val;
@@ -7721,19 +7733,23 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     const b = document.body;
     const r = document.documentElement.style;
     r.setProperty('--rt-ui-radius', (parseInt(p.radius, 10) || 0) + 'px');
-    b.classList.toggle('rt-custom-rad', p.radius !== 16);
+    b.classList.toggle('rt-custom-rad', p.radius !== 18);
     b.classList.toggle('rt-myou-oled', p.myouMode === 'oled');
     b.classList.toggle('rt-myou-light', p.myouMode === 'light');
     b.classList.toggle('rt-density-compact', p.density === 'compact');
     b.classList.toggle('rt-density-cozy', p.density === 'cozy');
     b.classList.toggle('rt-art-square', p.artShape === 'square');
     b.classList.toggle('rt-art-circle', p.artShape === 'circle');
+    b.classList.toggle('rt-mini-docked', p.miniStyle === 'docked');
     b.classList.toggle('rt-mini-floating', p.miniStyle === 'floating');
     b.classList.toggle('rt-mini-glass', p.miniStyle === 'glass');
     b.classList.toggle('rt-player-expressive', p.playerStyle === 'expressive');
     b.classList.toggle('rt-player-compact', p.playerStyle === 'compact');
     b.classList.toggle('rt-perf-mode', !!p.perfMode);
-    if (p.dynamicArt && !window._rtActiveCustomId && themes[themeIdx] === 'theme-myou') extractDynamicArtColor();
+    if (!window._rtActiveCustomId && themes[themeIdx] === 'theme-myou') {
+      if (p.dynamicArt) extractDynamicArtColor();
+      else if (typeof applyMyouPalette === 'function') applyMyouPalette();
+    }
   }
   function extractDynamicArtColor() {
     const img = document.getElementById('playerCoverImg');
@@ -7742,22 +7758,23 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       const c = document.createElement('canvas'); c.width = 16; c.height = 16;
       const g = c.getContext('2d'); g.drawImage(img, 0, 0, 16, 16);
       const d = g.getImageData(0, 0, 16, 16).data;
-      let best = [29, 185, 84], bestScore = -1;
+      let best = null, bestScore = 0.35;
       for (let i = 0; i < d.length; i += 4) {
         const r = d[i], gr = d[i+1], bl = d[i+2];
         const mx = Math.max(r, gr, bl), mn = Math.min(r, gr, bl);
         const sat = mx > 0 ? (mx - mn) / mx : 0;
-        const score = sat * 2 + (mx / 255) * (1 - Math.abs(mx/255 - 0.6));
-        if (score > bestScore && mx > 55) { bestScore = score; best = [r, gr, bl]; }
+        const score = sat * 2.2 + (mx / 255) * (1 - Math.abs(mx/255 - 0.6));
+        if (score > bestScore && mx > 65 && sat > 0.2) { bestScore = score; best = [r, gr, bl]; }
       }
-      const hex = '#' + best.map(v => Math.max(40, Math.min(245, v)).toString(16).padStart(2, '0')).join('');
+      if (!best) return;
+      const hex = '#' + best.map(v => Math.max(50, Math.min(245, v)).toString(16).padStart(2, '0')).join('');
       if (typeof hexMix === 'function' && themes[themeIdx] === 'theme-myou' && !window._rtActiveCustomId) {
         const rt = document.documentElement.style;
-        rt.setProperty('--myou-bg', hexMix('#0E0E10', hex, 0.15));
-        rt.setProperty('--myou-shell', hexMix('#121215', hex, 0.18));
-        rt.setProperty('--myou-surf', hexMix('#18181C', hex, 0.24));
-        rt.setProperty('--myou-surf2', hexMix('#202026', hex, 0.30));
-        rt.setProperty('--myou-acc', hexMix(hex, '#FFFFFF', 0.38));
+        rt.setProperty('--myou-bg', hexMix('#141016', hex, 0.20));
+        rt.setProperty('--myou-shell', hexMix('#1A141D', hex, 0.24));
+        rt.setProperty('--myou-surf', hexMix('#221B26', hex, 0.28));
+        rt.setProperty('--myou-surf2', hexMix('#2C2332', hex, 0.34));
+        rt.setProperty('--myou-acc', hexMix(hex, '#FFFFFF', 0.42));
         rt.setProperty('--myou-sec', hex);
       }
     } catch(e) {}
@@ -7789,97 +7806,101 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     const acc = (appStatus && appStatus.account) || {};
     const accName = (myCloudData && myCloudData.custom_name) || acc.accountName || 'Guest';
     const p = getUiPrefs();
+    const mt = getMtSettings();
     const isMyou = !window._rtActiveCustomId && themes[themeIdx] === 'theme-myou';
     const sqHidden = localStorage.getItem('rt_squiddle_hidden') === '1';
     const isNorm = typeof normEnabled !== 'undefined' && !!normEnabled;
 
     document.getElementById('contentArea').innerHTML = `
       <div class="rt-set-wrap" id="rtSettingsWrap">
-        <input type="search" class="rt-set-search" placeholder="Search settings (themes, Material 3, player, DPI, updates)..." oninput="filterSettingsRows(this.value)">
+        <input type="search" class="rt-set-search" placeholder="Search settings (themes, Material 3, video, DPI, updates)..." oninput="filterSettingsRows(this.value)">
 
         <div class="rt-set-sec-title">Appearance &amp; Themes</div>
         <div class="rt-set-card" data-set-kw="appearance theme skin spotybe material 3 monet rttheme custom import">
           <div class="rt-set-row-col">
             <div class="rt-set-info">
               <div class="rt-set-lbl">App Theme</div>
-              <div class="rt-set-sub">Built-in skins and imported .rttheme packs</div>
+              <div class="rt-set-sub">Built-in themes and imported .rttheme packs</div>
             </div>
             <div class="rt-chip-row">
               ${themeNames.map((n, i) => `<button class="rt-chip ${(!window._rtActiveCustomId && i===themeIdx)?'active':''}" onclick="selectBuiltinTheme(${i})">${n}</button>`).join('')}
-              ${(window._rtCustomThemes || []).map(ct => `<span style="display:inline-flex;align-items:center;gap:3px;"><button class="rt-chip ${window._rtActiveCustomId===ct.id?'active':''}" onclick="selectCustomRtTheme('${escapeHtml(ct.id)}')">&#10022; ${escapeHtml(ct.name)}</button><button class="btn-classic" style="padding:3px 7px;min-width:24px;color:#CC0000;border-radius:99px;" title="Delete theme" onclick="deleteCustomRtTheme('${escapeHtml(ct.id)}')">&times;</button></span>`).join('')}
+              ${(window._rtCustomThemes || []).map(ct => `<span style="display:inline-flex;align-items:center;gap:3px;"><button class="rt-chip ${window._rtActiveCustomId===ct.id?'active':''}" onclick="selectCustomRtTheme('${escapeHtml(ct.id)}')">&#10022; ${escapeHtml(ct.name)}</button><button class="btn-classic" style="padding:3px 7px;min-width:24px;color:#CC0000;" title="Delete theme" onclick="deleteCustomRtTheme('${escapeHtml(ct.id)}')">&times;</button></span>`).join('')}
               <label class="rt-chip active" style="cursor:pointer;">+ Import .rttheme<input type="file" accept="*/*" style="display:none;" onchange="importCustomRtTheme(this)"></label>
             </div>
           </div>
+        </div>
 
-          ${isMyou ? `
-          <div class="rt-set-row-col" data-set-kw="material 3 you monet dark light oled black surface mode">
-            <div class="rt-set-lbl">Material 3 Surface Mode</div>
+        ${isMyou ? `
+        <div class="rt-set-sec-title">Material 3 Customization</div>
+        <div class="rt-set-card" data-set-kw="material 3 monet dark light oled dynamic color accent radius player mini floating glass cover shape">
+          <div class="rt-set-row-col">
+            <div class="rt-set-lbl">Surface Mode</div>
             <div class="rt-chip-row">
               ${[['dark','Dark Tonal'],['oled','Pure Black OLED'],['light','Light Monet']].map(([k,lbl]) =>
                 `<button class="rt-chip ${p.myouMode===k?'active':''}" onclick="setUiPref('myouMode','${k}',true)">${lbl}</button>`).join('')}
             </div>
           </div>
-          <div class="rt-set-row" data-set-kw="dynamic color album art cover monet material 3">
+          <div class="rt-set-row">
             <div class="rt-set-info">
               <div class="rt-set-lbl">Dynamic Color from Album Art</div>
-              <div class="rt-set-sub">Adapts Material 3 palette to the currently playing track cover</div>
+              <div class="rt-set-sub">Adapts Material 3 accent to the currently playing track cover</div>
             </div>
             <label class="rt-sw"><input type="checkbox" ${p.dynamicArt?'checked':''} onchange="setUiPref('dynamicArt',this.checked,true)"><span class="rt-sw-track"></span></label>
           </div>
-          <div class="rt-set-row-col" data-set-kw="material 3 accent color palette monet swatches custom">
-            <div class="rt-set-lbl">Material 3 Accent Palette</div>
+          <div class="rt-set-row-col">
+            <div class="rt-set-lbl">Monet Accent Palette</div>
             <div class="myou-swatch-row">
-              ${Object.entries(MYOU_PALETTES).map(([k, pal]) => `<button class="myou-swatch ${myouPaletteKey===k?'active':''}" style="background:${pal.surf2};color:${pal.text};" onclick="setMyouPalette('${k}')"><span class="myou-swatch-dot" style="background:${pal.acc};"></span>${pal.name}</button>`).join('')}
-              <label class="myou-swatch ${myouPaletteKey==='custom'?'active':''}" style="background:var(--myou-surf2);color:var(--myou-text);"><input type="color" value="${escapeHtml(myouCustomHex || '#F7B5CE')}" onchange="setMyouPalette('custom', this.value)" style="width:16px;height:16px;border:none;padding:0;background:transparent;cursor:pointer;">Custom</label>
+              ${Object.entries(MYOU_PALETTES).map(([k, pal]) => `<button class="myou-swatch ${myouPaletteKey===k?'active':''}" style="background:${pal.surf2};color:${pal.text};" onclick="setUiPref('dynamicArt',false,false);setMyouPalette('${k}')"><span class="myou-swatch-dot" style="background:${pal.acc};"></span>${pal.name}</button>`).join('')}
+              <label class="myou-swatch ${myouPaletteKey==='custom'?'active':''}" style="background:var(--myou-surf2);color:var(--myou-text);"><input type="color" value="${escapeHtml(myouCustomHex || '#F7B5CE')}" onchange="setUiPref('dynamicArt',false,false);setMyouPalette('custom', this.value)" style="width:16px;height:16px;border:none;padding:0;background:transparent;cursor:pointer;">Custom</label>
             </div>
-          </div>` : ''}
-        </div>
-
-        <div class="rt-set-sec-title">Interface &amp; Player Customization</div>
-        <div class="rt-set-card" data-set-kw="customize layout player mini player radius corners density cover shape animations blur squiddle">
-          <div class="rt-set-row-col" data-set-kw="corner radius roundness cards">
+          </div>
+          <div class="rt-set-row-col">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <div class="rt-set-lbl">Corner Radius</div>
               <span class="rt-val-pill" id="rtRadVal">${p.radius}px</span>
             </div>
-            <input type="range" min="0" max="24" step="2" value="${p.radius}" style="width:100%;" oninput="document.getElementById('rtRadVal').textContent=this.value+'px';setUiPref('radius',parseInt(this.value,10),false)">
+            <input type="range" min="4" max="24" step="2" value="${p.radius}" style="width:100%;" oninput="document.getElementById('rtRadVal').textContent=this.value+'px';setUiPref('radius',parseInt(this.value,10),false)">
           </div>
-          <div class="rt-set-row-col" data-set-kw="now playing player style expressive classic compact">
+          <div class="rt-set-row-col">
             <div class="rt-set-lbl">Now Playing Style</div>
             <div class="rt-chip-row">
               ${[['classic','Classic'],['expressive','Expressive M3'],['compact','Compact']].map(([k,lbl]) =>
                 `<button class="rt-chip ${p.playerStyle===k?'active':''}" onclick="setUiPref('playerStyle','${k}',true)">${lbl}</button>`).join('')}
             </div>
           </div>
-          <div class="rt-set-row-col" data-set-kw="mini player bar docked floating pill glass blur">
+          <div class="rt-set-row-col">
             <div class="rt-set-lbl">Mini-Player Style</div>
             <div class="rt-chip-row">
-              ${[['docked','Docked Bar'],['floating','Floating Pill'],['glass','Frosted Glass']].map(([k,lbl]) =>
+              ${[['floating','Floating Pill'],['docked','Docked Bar'],['glass','Frosted Glass']].map(([k,lbl]) =>
                 `<button class="rt-chip ${p.miniStyle===k?'active':''}" onclick="setUiPref('miniStyle','${k}',true)">${lbl}</button>`).join('')}
             </div>
           </div>
-          <div class="rt-set-row-col" data-set-kw="track list density compact comfortable cozy">
-            <div class="rt-set-lbl">Track List Density</div>
-            <div class="rt-chip-row">
-              ${[['compact','Compact'],['comfortable','Comfortable'],['cozy','Cozy']].map(([k,lbl]) =>
-                `<button class="rt-chip ${p.density===k?'active':''}" onclick="setUiPref('density','${k}',true)">${lbl}</button>`).join('')}
-            </div>
-          </div>
-          <div class="rt-set-row-col" data-set-kw="cover art shape square rounded circle">
+          <div class="rt-set-row-col">
             <div class="rt-set-lbl">Cover Art Shape</div>
             <div class="rt-chip-row">
               ${[['rounded','Rounded'],['square','Sharp Square'],['circle','Circle']].map(([k,lbl]) =>
                 `<button class="rt-chip ${p.artShape===k?'active':''}" onclick="setUiPref('artShape','${k}',true)">${lbl}</button>`).join('')}
             </div>
           </div>
-          <div class="rt-set-row" data-set-kw="performance mode animations blur disable">
+        </div>` : ''}
+
+        <div class="rt-set-sec-title">General Interface</div>
+        <div class="rt-set-card" data-set-kw="density compact cozy performance animations squiddle buddy">
+          <div class="rt-set-row-col">
+            <div class="rt-set-lbl">Track List Density</div>
+            <div class="rt-chip-row">
+              ${[['compact','Compact'],['comfortable','Comfortable'],['cozy','Cozy']].map(([k,lbl]) =>
+                `<button class="rt-chip ${p.density===k?'active':''}" onclick="setUiPref('density','${k}',true)">${lbl}</button>`).join('')}
+            </div>
+          </div>
+          <div class="rt-set-row">
             <div class="rt-set-info">
               <div class="rt-set-lbl">Performance Mode</div>
               <div class="rt-set-sub">Disable blur &amp; heavy transitions for smoother scrolling</div>
             </div>
             <label class="rt-sw"><input type="checkbox" ${p.perfMode?'checked':''} onchange="setUiPref('perfMode',this.checked,true)"><span class="rt-sw-track"></span></label>
           </div>
-          <div class="rt-set-row" data-set-kw="squiddle buddy companion mascot">
+          <div class="rt-set-row">
             <div class="rt-set-info">
               <div class="rt-set-lbl">Squiddle Buddy Mascot</div>
               <div class="rt-set-sub">Floating interactive companion on screen</div>
@@ -7892,26 +7913,33 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
         </div>
 
         <div class="rt-set-sec-title">Playback &amp; Video</div>
-        <div class="rt-set-card" data-set-kw="playback audio normalization volume auto radio video quality">
-          <div class="rt-set-row" data-set-kw="loudness normalization audio volume">
+        <div class="rt-set-card" data-set-kw="playback audio normalization volume auto radio video quality sponsorblock shorts">
+          <div class="rt-set-row">
             <div class="rt-set-info">
               <div class="rt-set-lbl">Audio Loudness Normalization</div>
               <div class="rt-set-sub">Keep volume consistent between YouTube &amp; local tracks</div>
             </div>
             <label class="rt-sw"><input type="checkbox" ${isNorm?'checked':''} onchange="if(typeof toggleNorm==='function')toggleNorm();renderSettingsPage();"><span class="rt-sw-track"></span></label>
           </div>
-          <div class="rt-set-row" data-set-kw="auto radio autoplay continuous queue">
+          <div class="rt-set-row">
             <div class="rt-set-info">
-              <div class="rt-set-lbl">Auto-Radio Queue</div>
-              <div class="rt-set-sub">Automatically queue similar tracks when playlist ends</div>
+              <div class="rt-set-lbl">SponsorBlock (Video)</div>
+              <div class="rt-set-sub">Auto-skip sponsor segments in YouTube videos</div>
             </div>
-            <label class="rt-sw"><input type="checkbox" ${p.autoRadio?'checked':''} onchange="setUiPref('autoRadio',this.checked,true)"><span class="rt-sw-track"></span></label>
+            <label class="rt-sw"><input type="checkbox" ${mt.sponsorBlock!==false?'checked':''} onchange="setMtSetting('sponsorBlock',this.checked)"><span class="rt-sw-track"></span></label>
           </div>
-          <div class="rt-set-row-col" data-set-kw="default video quality 1080p 720p 480p 360p auto">
-            <div class="rt-set-lbl">Preferred Video Quality</div>
+          <div class="rt-set-row">
+            <div class="rt-set-info">
+              <div class="rt-set-lbl">Hide YouTube Shorts</div>
+              <div class="rt-set-sub">Filter Shorts out of the Video feed</div>
+            </div>
+            <label class="rt-sw"><input type="checkbox" ${mt.hideShorts?'checked':''} onchange="setMtSetting('hideShorts',this.checked)"><span class="rt-sw-track"></span></label>
+          </div>
+          <div class="rt-set-row-col">
+            <div class="rt-set-lbl">Default Video Quality</div>
             <div class="rt-chip-row">
-              ${[['auto','Auto'],['1080','1080p'],['720','720p'],['480','480p'],['360','360p']].map(([k,lbl]) =>
-                `<button class="rt-chip ${p.defVidQ===k?'active':''}" onclick="setUiPref('defVidQ','${k}',true)">${lbl}</button>`).join('')}
+              ${[[1080,'1080p'],[720,'720p'],[480,'480p'],[360,'360p']].map(([q,lbl]) =>
+                `<button class="rt-chip ${Number(mt.defaultQuality||720)===q?'active':''}" onclick="setMtSetting('defaultQuality',${q})">${lbl}</button>`).join('')}
             </div>
           </div>
         </div>
