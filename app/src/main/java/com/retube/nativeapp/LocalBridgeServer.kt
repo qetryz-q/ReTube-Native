@@ -527,43 +527,75 @@ object LocalBridgeServer {
         return null
     }
 
+    private fun verifyDirectImage(url: String, ua: String): Boolean {
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return false
+        return runCatching {
+            val req = Request.Builder().url(url)
+                .header("User-Agent", ua)
+                .header("Range", "bytes=0-31")
+                .get().build()
+            ReTubeApp.http.newCall(req).execute().use { r ->
+                val ct = (r.header("Content-Type") ?: "").lowercase()
+                (r.code in 200..299) && ct.startsWith("image/")
+            }
+        }.getOrDefault(false)
+    }
+
     private fun uploadToPublicHost(fileName: String, mime: String, bytes: ByteArray): Pair<String, String>? {
         val mt = mime.toMediaType()
         val ua = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
-        val isGif = mime.contains("gif", ignoreCase = true) || fileName.endsWith(".gif", ignoreCase = true)
-        // 1. catbox.moe (permanent direct links, full animated GIF support)
+        val ext = when {
+            mime.contains("gif", ignoreCase = true) || fileName.endsWith(".gif", ignoreCase = true) -> "gif"
+            mime.contains("webp", ignoreCase = true) || fileName.endsWith(".webp", ignoreCase = true) -> "webp"
+            mime.contains("jpeg", ignoreCase = true) || mime.contains("jpg", ignoreCase = true) || fileName.endsWith(".jpg", ignoreCase = true) -> "jpg"
+            else -> "png"
+        }
+        val safeName = "avatar.$ext"
+
+        // 1. freeimage.host (supports PNG/JPG/WEBP/GIF permanently on iili.io)
+        runCatching {
+            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("key", "6d207e02198a847aa98d0a2a901485a5")
+                .addFormDataPart("action", "upload").addFormDataPart("format", "json")
+                .addFormDataPart("source", safeName, bytes.toRequestBody(mt)).build()
+            ReTubeApp.http.newCall(Request.Builder().url("https://freeimage.host/api/1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
+                val txt = r.body?.string() ?: ""
+                val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+iili\\.io[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
+                    ?: Regex("\"display_url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
+                if (!u.isNullOrBlank() && verifyDirectImage(u, ua)) return u to "freeimage.host"
+            }
+        }
+        // 2. catbox.moe (verified against 404/503 before accepting)
         runCatching {
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("reqtype", "fileupload")
-                .addFormDataPart("fileToUpload", fileName, bytes.toRequestBody(mt)).build()
+                .addFormDataPart("fileToUpload", safeName, bytes.toRequestBody(mt)).build()
             ReTubeApp.http.newCall(Request.Builder().url("https://catbox.moe/user/api.php").post(body).header("User-Agent", ua).build()).execute().use { r ->
                 val txt = r.body?.string()?.trim() ?: ""
-                if (r.isSuccessful && txt.startsWith("https://files.catbox.moe/")) return txt to "catbox.moe"
-            }
-        }
-        // 2. freeimage.host (non-GIF images; returns direct iili.io URL)
-        if (!isGif) {
-            runCatching {
-                val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                    .addFormDataPart("key", "6d207e02198a847aa98d0a2a901485a5")
-                    .addFormDataPart("action", "upload").addFormDataPart("format", "json")
-                    .addFormDataPart("source", fileName, bytes.toRequestBody(mt)).build()
-                ReTubeApp.http.newCall(Request.Builder().url("https://freeimage.host/api/1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
-                    val txt = r.body?.string() ?: ""
-                    val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+iili\\.io[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
-                        ?: Regex("\"display_url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
-                    if (!u.isNullOrBlank()) return u to "freeimage.host"
+                if (r.isSuccessful && txt.startsWith("https://files.catbox.moe/") && verifyDirectImage(txt, ua)) {
+                    return txt to "catbox.moe"
                 }
             }
         }
-        // 3. uguu.se (fallback direct image/GIF host)
+        // 3. uguu.se (verified direct link)
         runCatching {
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("files[]", fileName, bytes.toRequestBody(mt)).build()
+                .addFormDataPart("files[]", safeName, bytes.toRequestBody(mt)).build()
             ReTubeApp.http.newCall(Request.Builder().url("https://uguu.se/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
                 val txt = r.body?.string() ?: ""
                 val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
-                if (!u.isNullOrBlank()) return u to "uguu.se"
+                if (!u.isNullOrBlank() && verifyDirectImage(u, ua)) return u to "uguu.se"
+            }
+        }
+        // 4. tmpfiles.org direct /dl/ URL fallback
+        runCatching {
+            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("file", safeName, bytes.toRequestBody(mt)).build()
+            ReTubeApp.http.newCall(Request.Builder().url("https://tmpfiles.org/api/v1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
+                val txt = r.body?.string() ?: ""
+                val rawUrl = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
+                val direct = rawUrl?.replace("tmpfiles.org/", "tmpfiles.org/dl/")
+                if (!direct.isNullOrBlank() && verifyDirectImage(direct, ua)) return direct to "tmpfiles.org"
             }
         }
         return null
