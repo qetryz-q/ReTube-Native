@@ -5747,7 +5747,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     const sqHidden = localStorage.getItem('rt_squiddle_hidden') === '1';
     if (companion) companion.style.display = (curTheme === 'theme-squiddle' && !sqHidden) ? 'flex' : 'none';
     const myouPal = applyMyouPalette();
-    if (typeof applyUiCustomizationPrefs === 'function') applyUiCustomizationPrefs(true);
+    try { if (typeof applyUiCustomizationPrefs === 'function') applyUiCustomizationPrefs(true); } catch(e) {}
     const coverPal = {
       '': ['#DDE8F6', '#003399'],
       'theme-winamp': ['#162B16', '#55FF55'],
@@ -7843,15 +7843,15 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     saveCustomAvatarUrl('');
   }
 
-  const RT_UI_DEFAULTS = {
-    myouMode: 'dark', dynamicArt: false, radius: 18, playerStyle: 'classic',
-    miniStyle: 'floating', density: 'comfortable', artShape: 'rounded',
-    perfMode: false, autoRadio: true,
-    liquidGlass: false, lgBlur: 22, lgOpacity: 40, lgShine: 55
-  };
   function getUiPrefs() {
-    try { return Object.assign({}, RT_UI_DEFAULTS, JSON.parse(localStorage.getItem('rt_ui_prefs_v1') || '{}')); }
-    catch(e) { return Object.assign({}, RT_UI_DEFAULTS); }
+    const defs = {
+      myouMode: 'dark', dynamicArt: false, radius: 18, playerStyle: 'classic',
+      miniStyle: 'floating', density: 'comfortable', artShape: 'rounded',
+      perfMode: false, autoRadio: true,
+      liquidGlass: false, lgBlur: 22, lgOpacity: 40, lgShine: 55
+    };
+    try { return Object.assign(defs, JSON.parse(localStorage.getItem('rt_ui_prefs_v1') || '{}')); }
+    catch(e) { return defs; }
   }
   function getMtSettings() {
     try { return Object.assign({ defaultQuality: 720, sponsorBlock: true, hideShorts: false }, JSON.parse(localStorage.getItem('mytube_settings') || '{}')); }
@@ -9572,7 +9572,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     window._rtCustomThemeMeta = parsed;
     const wasVideoMode = document.body.classList.contains('video-mode');
     document.body.className = 'theme-custom' + (wasVideoMode ? ' video-mode' : '');
-    if (typeof applyUiCustomizationPrefs === 'function') applyUiCustomizationPrefs(true);
+    try { if (typeof applyUiCustomizationPrefs === 'function') applyUiCustomizationPrefs(true); } catch(e) {}
     const skinBtn = document.getElementById('bannerSkinBtn');
     if (skinBtn) skinBtn.textContent = '[Skin: ' + parsed.name + ']';
     const subTag = document.getElementById('bannerSubTag');
