@@ -420,14 +420,18 @@ class BridgeApi(private val ctx: Context) {
             path == "/api/offline/pause" -> { OfflineManager.pauseDownloads(ctx); 200 to """{"ok":true,"paused":true}""" }
             path == "/api/offline/resume" -> { OfflineManager.resumeDownloads(ctx); 200 to """{"ok":true,"paused":false}""" }
             path == "/api/offline/cancel" -> { OfflineManager.cancelDownloads(ctx); 200 to """{"ok":true}""" }
+            path == "/api/offline/repair" -> {
+                200 to OfflineManager.scanAndRepairOffline(ctx)
+            }
             path == "/api/offline/list" -> {
                 val list = OfflineManager.listTracks(ctx)
                 200 to buildJsonArray {
                     list.forEach { t ->
+                        val localThumb = if (OfflineManager.getOfflineCoverFile(ctx, t.id) != null) "/api/offline/cover/${t.id}" else t.thumb
                         add(buildJsonObject {
                             put("videoId", t.id); put("title", t.title)
                             put("artists", buildJsonArray { add(buildJsonObject { put("name", t.artist) }) })
-                            put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", t.thumb) }) })
+                            put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", localThumb) }) })
                             put("duration", t.duration); put("offline", true)
                         })
                     }

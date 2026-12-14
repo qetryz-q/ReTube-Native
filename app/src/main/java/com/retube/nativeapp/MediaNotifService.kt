@@ -14,13 +14,19 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
 import okhttp3.Request
 import java.util.concurrent.Executors
 
 class MediaNotifService : Service() {
     private var mediaSession: MediaSession? = null
     private val artExec = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var wakeLock: PowerManager.WakeLock? = null
+
     @Volatile private var curTitle: String = "ReTube"
     @Volatile private var curArtist: String = ""
     @Volatile private var curCoverUrl: String = ""
@@ -30,9 +36,27 @@ class MediaNotifService : Service() {
     @Volatile private var curPosMs: Long = 0L
     @Volatile private var startedFg: Boolean = false
 
+    private val detachRunnable = Runnable {
+        if (!curPlaying) {
+            releaseWakeLock()
+            if (startedFg) {
+                stopForegroundCompat(false)
+                startedFg = false
+                isRunningFg = false
+            }
+            mediaSession?.let { notifyOnly(buildNotification(it)) }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ReTube:MediaPlayback").apply {
+                setReferenceCounted(false)
+            }
+        } catch (_: Throwable) {}
         mediaSession = MediaSession(this, "ReTubeMediaSession").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { MainActivity.dispatchMediaCommand("play") }
@@ -41,8 +65,12 @@ class MediaNotifService : Service() {
                 override fun onSkipToPrevious() { MainActivity.dispatchMediaCommand("prev") }
                 override fun onSeekTo(pos: Long) { MainActivity.dispatchMediaCommand("seek", pos) }
                 override fun onStop() {
+                    mainHandler.removeCallbacks(detachRunnable)
+                    releaseWakeLock()
                     MainActivity.dispatchMediaCommand("pause")
                     stopForegroundCompat(true)
+                    startedFg = false
+                    isRunningFg = false
                     stopSelf()
                 }
             })
@@ -56,8 +84,12 @@ class MediaNotifService : Service() {
             ACTION_TOGGLE -> { MainActivity.dispatchMediaCommand("toggle"); return START_STICKY }
             ACTION_NEXT -> { MainActivity.dispatchMediaCommand("next"); return START_STICKY }
             ACTION_STOP -> {
+                mainHandler.removeCallbacks(detachRunnable)
+                releaseWakeLock()
                 MainActivity.dispatchMediaCommand("pause")
                 stopForegroundCompat(true)
+                startedFg = false
+                isRunningFg = false
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -81,6 +113,20 @@ class MediaNotifService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            val wl = wakeLock ?: return
+            if (!wl.isHeld) wl.acquire(4L * 60L * 60L * 1000L)
+        } catch (_: Throwable) {}
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            val wl = wakeLock ?: return
+            if (wl.isHeld) wl.release()
+        } catch (_: Throwable) {}
     }
 
     private fun loadCoverAsync(url: String) {
@@ -108,13 +154,19 @@ class MediaNotifService : Service() {
             } catch (_: Throwable) { null }
             if (bmp != null && curCoverUrl == url) {
                 curArt = bmp
-                pushSessionAndNotification()
+                mainHandler.post { pushSessionAndNotification() }
             }
         }
     }
 
     private fun pushSessionAndNotification() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { pushSessionAndNotification() }
+            return
+        }
         val ms = mediaSession ?: return
+        if (!ms.isActive) ms.isActive = true
+
         val meta = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, curTitle)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, curArtist.ifBlank { "ReTube Music" })
@@ -141,22 +193,27 @@ class MediaNotifService : Service() {
 
         val notif = buildNotification(ms)
         if (curPlaying) {
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-                } else {
-                    startForeground(NOTIF_ID, notif)
+            mainHandler.removeCallbacks(detachRunnable)
+            acquireWakeLock()
+            if (!startedFg) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                    } else {
+                        startForeground(NOTIF_ID, notif)
+                    }
+                    startedFg = true
+                    isRunningFg = true
+                } catch (_: Throwable) {
+                    notifyOnly(notif)
                 }
-                startedFg = true
-            } catch (_: Throwable) {
+            } else {
                 notifyOnly(notif)
             }
         } else {
-            if (startedFg) {
-                stopForegroundCompat(false)
-                startedFg = false
-            }
             notifyOnly(notif)
+            mainHandler.removeCallbacks(detachRunnable)
+            mainHandler.postDelayed(detachRunnable, 15_000L)
         }
     }
 
@@ -231,6 +288,9 @@ class MediaNotifService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(detachRunnable)
+        releaseWakeLock()
+        isRunningFg = false
         mediaSession?.isActive = false
         mediaSession?.release()
         mediaSession = null
@@ -241,6 +301,7 @@ class MediaNotifService : Service() {
     companion object {
         private const val CHANNEL_ID = "retube_now_playing"
         private const val NOTIF_ID = 4207
+        @Volatile private var isRunningFg: Boolean = false
         const val ACTION_UPDATE = "com.retube.nativeapp.MEDIA_UPDATE"
         const val ACTION_PREV = "com.retube.nativeapp.MEDIA_PREV"
         const val ACTION_TOGGLE = "com.retube.nativeapp.MEDIA_TOGGLE"
@@ -258,10 +319,16 @@ class MediaNotifService : Service() {
                     putExtra("duration", durationMs)
                     putExtra("position", posMs)
                 }
-                if (playing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (playing && !isRunningFg && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     ctx.startForegroundService(i)
                 } else {
-                    ctx.startService(i)
+                    try {
+                        ctx.startService(i)
+                    } catch (_: Throwable) {
+                        if (playing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            ctx.startForegroundService(i)
+                        }
+                    }
                 }
             } catch (_: Throwable) {}
         }

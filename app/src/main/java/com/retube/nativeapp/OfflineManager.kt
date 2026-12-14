@@ -112,7 +112,14 @@ object OfflineManager {
         val dst = File(offlineDir(ctx), "${track.id}.m4a")
         var ok = false
         try {
-            if (getOfflineFile(ctx, track.id) != null) { ok = true } else {
+            if (getOfflineFile(ctx, track.id) != null) {
+                val withCov = ensureOfflineCover(ctx, track)
+                val cur = listTracks(ctx)
+                if (cur.none { it.id == track.id } || cur.any { it.id == track.id && it.thumb != withCov.thumb }) {
+                    saveIndex(ctx, listOf(withCov) + cur.filterNot { it.id == track.id })
+                }
+                ok = true
+            } else {
                 val res = InnerTube.resolveAudioUrl(track.id)
                 val url = res.url ?: throw Exception(res.error ?: "No stream URL")
                 val ua = res.userAgent ?: "Mozilla/5.0"
@@ -148,7 +155,8 @@ object OfflineManager {
                 }
                 if (tmp.length() > 1024) {
                     tmp.renameTo(dst)
-                    saveIndex(ctx, listOf(track) + listTracks(ctx))
+                    val withCov = ensureOfflineCover(ctx, track)
+                    saveIndex(ctx, listOf(withCov) + listTracks(ctx).filterNot { it.id == track.id })
                     ok = true
                     LocalBridgeServer.log("Offline saved: ${track.title} (${dst.length() / 1024} KB)")
                 } else tmp.delete()
@@ -395,8 +403,11 @@ object OfflineManager {
 
     suspend fun downloadTrack(ctx: Context, track: Track): Pair<Boolean, String?> {
         if (getOfflineFile(ctx, track.id) != null) {
+            val withCov = ensureOfflineCover(ctx, track)
             val cur = listTracks(ctx)
-            if (cur.none { it.id == track.id }) saveIndex(ctx, listOf(track) + cur)
+            if (cur.none { it.id == track.id } || cur.any { it.id == track.id && it.thumb != withCov.thumb }) {
+                saveIndex(ctx, listOf(withCov) + cur.filterNot { it.id == track.id })
+            }
             return true to null
         }
         if (activeCount.getAndIncrement() == 0) {
@@ -449,7 +460,8 @@ object OfflineManager {
             }
             if (tmp.length() > 1024) {
                 tmp.renameTo(dst)
-                saveIndex(ctx, listOf(track) + listTracks(ctx))
+                val withCov = ensureOfflineCover(ctx, track)
+                saveIndex(ctx, listOf(withCov) + listTracks(ctx).filterNot { it.id == track.id })
                 ok = true
                 LocalBridgeServer.log("Offline saved: ${track.title} (${dst.length() / 1024} KB)")
             } else {
@@ -469,5 +481,113 @@ object OfflineManager {
             }
         }
         return ok to err
+    }
+
+    fun ensureOfflineCover(ctx: Context, track: Track): Track {
+        if (getOfflineCoverFile(ctx, track.id) != null) {
+            return track.copy(thumb = "/api/offline/cover/${track.id}")
+        }
+        val candidates = mutableListOf<String>()
+        if (track.thumb.startsWith("http://") || track.thumb.startsWith("https://")) {
+            candidates.add(track.thumb)
+        }
+        if (!track.id.startsWith("loc_")) {
+            candidates.add("https://i.ytimg.com/vi/${track.id}/hqdefault.jpg")
+            candidates.add("https://i.ytimg.com/vi/${track.id}/mqdefault.jpg")
+        }
+        val dst = File(offlineCoverDir(ctx), "${track.id}.jpg")
+        for (u in candidates.distinct()) {
+            try {
+                val req = Request.Builder().url(u)
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                    .build()
+                ReTubeApp.http.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) return@use
+                    val bytes = r.body?.bytes() ?: return@use
+                    if (bytes.size > 128) {
+                        val head = String(bytes, 0, minOf(bytes.size, 32), Charsets.ISO_8859_1).trim().lowercase()
+                        if (!head.startsWith("<!doc") && !head.startsWith("<html")) {
+                            dst.writeBytes(bytes)
+                            return track.copy(thumb = "/api/offline/cover/${track.id}")
+                        }
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+        return track
+    }
+
+    fun isAudioFileHealthy(file: File): Boolean {
+        if (!file.exists() || file.length() < 16384L) return false
+        val ex = android.media.MediaExtractor()
+        return try {
+            ex.setDataSource(file.absolutePath)
+            var audioIdx = -1
+            var durUs = -1L
+            for (i in 0 until ex.trackCount) {
+                val fmt = ex.getTrackFormat(i)
+                val mime = fmt.getString(android.media.MediaFormat.KEY_MIME) ?: ""
+                if (mime.startsWith("audio/")) {
+                    audioIdx = i
+                    if (fmt.containsKey(android.media.MediaFormat.KEY_DURATION)) {
+                        durUs = fmt.getLong(android.media.MediaFormat.KEY_DURATION)
+                    }
+                    break
+                }
+            }
+            if (audioIdx < 0) return false
+            if (durUs in 0L..2_999_999L) return false
+            ex.selectTrack(audioIdx)
+            val buf = java.nio.ByteBuffer.allocate(16384)
+            val s1 = ex.readSampleData(buf, 0)
+            if (s1 <= 0) return false
+            if (ex.advance()) {
+                buf.clear()
+                if (ex.readSampleData(buf, 0) <= 0) return false
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { ex.release() }
+        }
+    }
+
+    fun scanAndRepairOffline(ctx: Context): String {
+        val appCtx = ctx.applicationContext
+        val tracks = listTracks(appCtx)
+        var coversFixed = 0
+        val brokenTracks = mutableListOf<Track>()
+        val healthyTracks = mutableListOf<Track>()
+
+        for (t in tracks) {
+            val hadCover = getOfflineCoverFile(appCtx, t.id) != null
+            val withCov = if (!hadCover && !t.id.startsWith("loc_")) {
+                val res = ensureOfflineCover(appCtx, t)
+                if (getOfflineCoverFile(appCtx, t.id) != null) coversFixed++
+                res
+            } else if (hadCover && t.thumb != "/api/offline/cover/${t.id}") {
+                t.copy(thumb = "/api/offline/cover/${t.id}")
+            } else {
+                t
+            }
+
+            val f = getOfflineFile(appCtx, t.id)
+            val healthy = if (t.id.startsWith("loc_")) (f != null) else (f != null && isAudioFileHealthy(f))
+            if (!healthy && !t.id.startsWith("loc_")) {
+                audioExts.forEach { File(offlineDir(appCtx), "${t.id}.$it").delete() }
+                brokenTracks.add(withCov)
+                LocalBridgeServer.log("Repair: broken offline track detected -> ${t.title} (${t.id})")
+            } else {
+                healthyTracks.add(withCov)
+            }
+        }
+
+        saveIndex(appCtx, healthyTracks)
+        savedVersion.incrementAndGet()
+        val requeued = if (brokenTracks.isNotEmpty()) enqueueBatch(appCtx, brokenTracks) else 0
+        val titlesJson = brokenTracks.joinToString(",") { "\"" + it.title.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
+        LocalBridgeServer.log("Repair scan done: scanned=${tracks.size}, broken=${brokenTracks.size}, requeued=$requeued, covers_fixed=$coversFixed")
+        return """{"ok":true,"scanned":${tracks.size},"broken":${brokenTracks.size},"requeued":$requeued,"covers_fixed":$coversFixed,"broken_titles":[$titlesJson]}"""
     }
 }

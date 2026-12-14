@@ -5874,14 +5874,30 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   }
 
   window._rtMediaMeta = { title: 'ReTube', artist: '', thumb: '' };
-  function syncNativeMediaNotif() {
+  window._rtPauseNotifTimer = null;
+  function syncNativeMediaNotif(isPauseEvent) {
     try {
       if (!window.AndroidBridge || typeof window.AndroidBridge.updateMediaState !== 'function') return;
       const m = window._rtMediaMeta || {};
       if (!m.title || m.title === 'ReTube') return;
-      const durMs = (audio && isFinite(audio.duration) && audio.duration > 0) ? Math.round(audio.duration * 1000) : 0;
-      const posMs = (audio && isFinite(audio.currentTime) && audio.currentTime > 0) ? Math.round(audio.currentTime * 1000) : 0;
-      window.AndroidBridge.updateMediaState(String(m.title), String(m.artist || ''), String(m.thumb || ''), Boolean(audio && !audio.paused), durMs, posMs);
+      const sendNow = () => {
+        try {
+          const playing = Boolean(audio && !audio.paused && !audio.ended);
+          const durMs = (audio && isFinite(audio.duration) && audio.duration > 0) ? Math.round(audio.duration * 1000) : 0;
+          const posMs = (audio && isFinite(audio.currentTime) && audio.currentTime > 0) ? Math.round(audio.currentTime * 1000) : 0;
+          window.AndroidBridge.updateMediaState(String(m.title), String(m.artist || ''), String(m.thumb || ''), playing, durMs, posMs);
+        } catch(e) {}
+      };
+      if (isPauseEvent) {
+        if (window._rtPauseNotifTimer) clearTimeout(window._rtPauseNotifTimer);
+        window._rtPauseNotifTimer = setTimeout(() => {
+          window._rtPauseNotifTimer = null;
+          if (audio && audio.paused) sendNow();
+        }, 450);
+      } else {
+        if (window._rtPauseNotifTimer) { clearTimeout(window._rtPauseNotifTimer); window._rtPauseNotifTimer = null; }
+        sendNow();
+      }
     } catch(e) {}
   }
   function updateMediaSession(track, artist, thumb) {
@@ -5897,9 +5913,10 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     navigator.mediaSession.setActionHandler('previoustrack', () => prevTrack());
     navigator.mediaSession.setActionHandler('nexttrack', () => nextTrack());
   }
-  ['play', 'pause', 'loadedmetadata', 'seeked'].forEach(ev => {
-    try { audio.addEventListener(ev, () => syncNativeMediaNotif()); } catch(e) {}
+  ['play', 'playing', 'loadedmetadata', 'seeked'].forEach(ev => {
+    try { audio.addEventListener(ev, () => syncNativeMediaNotif(false)); } catch(e) {}
   });
+  try { audio.addEventListener('pause', () => syncNativeMediaNotif(true)); } catch(e) {}
 
   function toggleShuffleMode() { isShuffle = !isShuffle; document.getElementById('shuffleBtn').classList.toggle('active-toggle', isShuffle); }
   function toggleRepeatMode() { isRepeat = !isRepeat; audio.loop = isRepeat; document.getElementById('repeatBtn').classList.toggle('active-toggle', isRepeat); }
@@ -6108,6 +6125,35 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     }
   }
 
+  async function repairOfflineTracks() {
+    const btn = document.getElementById('repairOfflineBtn');
+    const st = document.getElementById('dirStatusNotice');
+    if (btn) { btn.disabled = true; btn.textContent = '🔍 Проверка...'; }
+    if (st) st.innerHTML = '🔍 Проверяем аудиофайлы и докачиваем обложки...';
+    try {
+      const res = await (await fetch('/api/offline/repair', { method: 'POST' })).json();
+      if (!res || !res.ok) {
+        if (st) st.innerHTML = '❌ Ошибка проверки';
+        return;
+      }
+      const scanned = res.scanned || 0;
+      const broken = res.broken || 0;
+      const cov = res.covers_fixed || 0;
+      let msg = `✔ Проверено: <b>${scanned}</b>`;
+      if (broken > 0) msg += ` • ⚠ Битых перекачивается: <b>${broken}</b>`;
+      else msg += ` • Все треки исправны`;
+      if (cov > 0) msg += ` • 🖼 Докачано обложек: <b>${cov}</b>`;
+      if (st) st.innerHTML = msg;
+      if (cov > 0 && broken === 0) {
+        setTimeout(() => { if (currentTab === 'offline') loadOfflineSaved(); }, 700);
+      }
+    } catch (e) {
+      if (st) st.innerHTML = '❌ Ошибка соединения: ' + escapeHtml(e.message || 'unknown');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '🔧 Проверить и починить'; }
+    }
+  }
+
   async function loadOfflineSaved() {
     document.getElementById('sectionTitle').textContent = 'Saved Offline Tracks (Local Storage)';
     document.getElementById('contentArea').innerHTML = rtLoaderHtml('Loading saved tracks...');
@@ -6131,8 +6177,10 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
               ${isCustom ? '★ Используется пользовательская папка' : '✔ Используется стандартная папка приложения'} • Файлов в папке: <b>${tracks.length}</b>
             </div>
           </div>
-          <div style="display:flex; gap:6px; flex-shrink:0; align-items:center;">
-            <button class="btn-green" onclick="triggerLocalAudioImport(null)">+ Import Audio</button><button class="btn-classic" onclick="chooseDownloadFolder()">📁 Выбрать папку...</button>
+          <div style="display:flex; gap:6px; flex-shrink:0; align-items:center; flex-wrap:wrap;">
+            <button class="btn-green" onclick="triggerLocalAudioImport(null)">+ Import Audio</button>
+            <button class="btn-classic" id="repairOfflineBtn" onclick="repairOfflineTracks()" title="Проверить скачанные треки на битый звук и докачать обложки">🔧 Проверить и починить</button>
+            <button class="btn-classic" onclick="chooseDownloadFolder()">📁 Выбрать папку...</button>
             ${isCustom ? `<button class="btn-classic" onclick="resetDownloadFolder()" title="Перенести все треки обратно в стандартную папку">↩ По умолчанию</button>` : ''}
           </div>
         </div>
