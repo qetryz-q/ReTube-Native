@@ -483,7 +483,7 @@ class BridgeApi(private val ctx: Context) {
                 200 to buildJsonObject { put("ok", ok); put("state", AppUpdater.state); put("error", AppUpdater.errorMsg) }.toString()
             }
             path == "/api/img_color" -> {
-                val imgUrl = query["url"]?.trim().orEmpty()
+                val imgUrl = q["url"]?.trim().orEmpty()
                 val hex = extractImageColorHex(imgUrl)
                 if (hex != null) 200 to buildJsonObject { put("ok", true); put("hex", hex) }.toString()
                 else 200 to """{"ok":false}"""
