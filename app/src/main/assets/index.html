@@ -3386,17 +3386,17 @@
     background:
       radial-gradient(circle at 86% 24%, rgba(255, 255, 255, 0.14) 0 48px, transparent 50px),
       radial-gradient(circle at 18% 85%, rgba(255, 255, 255, 0.10) 0 65px, transparent 67px),
-      linear-gradient(135deg, var(--myou-surf2, #3F2431) 0%, var(--myou-bg, #1F0F17) 100%) !important;
+      linear-gradient(135deg, #3F2431 0%, #1F0F17 100%) !important;
     border: none !important;
     border-radius: 20px !important;
-    color: var(--myou-text, #FCEEF3) !important;
+    color: #FCEEF3 !important;
   }
-  .card-banner-myou a, .card-banner-myou b { color: var(--myou-acc, #F7B5CE) !important; }
+  .card-banner-myou a, .card-banner-myou b { color: #F7B5CE !important; }
   .card-banner-myou .bio-box {
     background: rgba(255, 255, 255, 0.10) !important;
     border: none !important;
     border-radius: 12px !important;
-    color: var(--myou-text, #FCEEF3) !important;
+    color: #FCEEF3 !important;
   }
   body.theme-myou .card-banner-aero,
   body.theme-myou .card-banner-aero div,
@@ -5200,19 +5200,80 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   body.theme-myou.rt-myou-oled { --myou-bg: #000000 !important; --myou-shell: #050507 !important; --myou-surf: #0D0D11 !important; --myou-surf2: #16161D !important; --bg-main: #000000 !important; --bg-box: #0D0D11 !important; }
   body.theme-myou.rt-myou-light { --myou-bg: #F6F4FA !important; --myou-shell: #FFFFFF !important; --myou-surf: #EFEBF6 !important; --myou-surf2: #E4DDF0 !important; --myou-text: #1B1822 !important; --myou-sub: #5D566B !important; --bg-main: #F6F4FA !important; --bg-box: #FFFFFF !important; --bg-alt: #EFEBF6 !important; --text-main: #1B1822 !important; --text-sub: #5D566B !important; --border-main: #D2C8E4 !important; --border-box: #DDD4EC !important; }
   body.theme-myou.rt-myou-light .rt-set-card { background: #FFFFFF !important; border-color: #DDD4EC !important; }
-  body.theme-myou.rt-custom-rad .media-card, body.theme-myou.rt-custom-rad .track-row, body.theme-myou.rt-custom-rad .playlist-banner, body.theme-myou.rt-custom-rad .rt-set-card { border-radius: var(--rt-ui-radius, 18px) !important; }
-  body.theme-myou.rt-art-square .track-thumb, body.theme-myou.rt-art-square .card-art, body.theme-myou.rt-art-square #playerCoverImg { border-radius: 4px !important; }
-  body.theme-myou.rt-art-circle .track-thumb, body.theme-myou.rt-art-circle .card-art { border-radius: 50% !important; }
+  /* High-contrast hero badges/buttons across all themes (beats body.theme-emo div specificity) */
+  body.theme-emo .rt-hero-badge, body.theme-emo .rt-hero-btn { color: #000000 !important; }
+  body.theme-winamp .rt-hero-badge, body.theme-winamp .rt-hero-btn { color: #081208 !important; }
+  body.theme-fmetro .rt-hero-badge, body.theme-fmetro .rt-hero-btn { color: #061805 !important; }
+  body.theme-myou .rt-hero-badge, body.theme-myou .rt-hero-btn { color: var(--myou-acc-ink, #1A0E16) !important; }
+  body.theme-aero .rt-hero-badge, body.theme-aero .rt-hero-btn,
+  body.theme-xp .rt-hero-badge, body.theme-xp .rt-hero-btn,
+  body.theme-roblox .rt-hero-badge, body.theme-roblox .rt-hero-btn { color: #FFFFFF !important; }
+  body.theme-emo .rt-chip.active { background: #00FFFF !important; color: #000000 !important; border-color: #008B8B !important; }
+  body.theme-winamp .rt-chip.active { background: #00FF41 !important; color: #000000 !important; }
+  body.theme-fmetro .rt-chip.active { background: #8FF57A !important; color: #061805 !important; }
+
+  /* Corner Radius (overrides --rt-r / --rt-r-sm directly so every card, row & button responds) */
+  body.theme-myou.rt-custom-rad { --rt-r: var(--rt-ui-radius, 18px) !important; --rt-r-sm: var(--rt-ui-radius-sm, 12px) !important; }
+  body.theme-myou.rt-custom-rad .rt-set-card,
+  body.theme-myou.rt-custom-rad .box-white,
+  body.theme-myou.rt-custom-rad .playlist-banner,
+  body.theme-myou.rt-custom-rad .rt-hero-mix,
+  body.theme-myou.rt-custom-rad .rt-wide-card,
+  body.theme-myou.rt-custom-rad .rt-g2-card,
+  body.theme-myou.rt-custom-rad .wave-card,
+  body.theme-myou.rt-custom-rad .media-card { border-radius: var(--rt-ui-radius, 18px) !important; }
+  body.theme-myou.rt-custom-rad .rt-q-row,
+  body.theme-myou.rt-custom-rad .track-row,
+  body.theme-myou.rt-custom-rad .quick-tile { border-radius: var(--rt-ui-radius-sm, 12px) !important; }
+
+  /* Cover Art Shape (all thumbnails + mini-player + full player #pview-cover/#npCover) */
+  body.theme-myou.rt-art-square .track-thumb,
+  body.theme-myou.rt-art-square .card-art,
+  body.theme-myou.rt-art-square .rt-q-art,
+  body.theme-myou.rt-art-square .rt-sq-art:not(.round),
+  body.theme-myou.rt-art-square .rt-hero-art-wrap,
+  body.theme-myou.rt-art-square .quick-thumb,
+  body.theme-myou.rt-art-square #miniPlayerBar .mini-cover,
+  body.theme-myou.rt-art-square #pview-cover,
+  body.theme-myou.rt-art-square #npCover { border-radius: 3px !important; }
+  body.theme-myou.rt-art-circle .track-thumb,
+  body.theme-myou.rt-art-circle .card-art,
+  body.theme-myou.rt-art-circle .rt-q-art,
+  body.theme-myou.rt-art-circle .rt-sq-art,
+  body.theme-myou.rt-art-circle .rt-hero-art-wrap,
+  body.theme-myou.rt-art-circle .quick-thumb,
+  body.theme-myou.rt-art-circle #miniPlayerBar .mini-cover,
+  body.theme-myou.rt-art-circle #pview-cover,
+  body.theme-myou.rt-art-circle #npCover { border-radius: 50% !important; }
+
+  /* Mini-Player Styles (Material 3) */
   body.theme-myou.rt-mini-docked #miniPlayerBar { left: 0 !important; right: 0 !important; margin: 0 !important; border-radius: 16px 16px 0 0 !important; bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important; }
   body.theme-myou.rt-mini-floating #miniPlayerBar { left: 12px !important; right: 12px !important; margin: 0 !important; border-radius: 999px !important; bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important; box-shadow: 0 8px 24px rgba(0,0,0,0.42) !important; }
   body.theme-myou.rt-mini-glass #miniPlayerBar { left: 10px !important; right: 10px !important; margin: 0 !important; border-radius: 22px !important; bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important; background: color-mix(in srgb, var(--myou-surf2) 72%, transparent) !important; backdrop-filter: blur(18px) saturate(1.5) !important; -webkit-backdrop-filter: blur(18px) saturate(1.5) !important; border: 1px solid rgba(255,255,255,0.22) !important; }
-  body.theme-myou.rt-player-expressive #playerCoverImg { width: 270px !important; height: 270px !important; border-radius: 24px !important; box-shadow: 0 16px 40px rgba(0,0,0,0.5) !important; }
-  body.theme-myou.rt-player-expressive #fullPlayerOverlay .retro-window { border-radius: 28px !important; }
-  body.theme-myou.rt-player-compact #playerCoverImg { width: 170px !important; height: 170px !important; border-radius: 12px !important; }
-  body.rt-density-compact .track-row { padding: 4px 6px !important; gap: 6px !important; }
+
+  /* Now Playing Styles (Material 3: Expressive M3 vs Compact vs Classic) */
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay .retro-window { border-radius: 34px !important; padding-bottom: 6px !important; }
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay #pview-cover { width: min(82vw, 320px) !important; height: min(82vw, 320px) !important; border-radius: 30px !important; box-shadow: 0 22px 50px rgba(0,0,0,0.58) !important; margin: 6px auto 14px auto !important; }
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay .full-lcd-title { font-size: 21px !important; text-align: center !important; letter-spacing: -0.3px !important; }
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay .full-lcd-artist { font-size: 14px !important; text-align: center !important; }
+  body.theme-myou.rt-player-expressive #fullPlayerOverlay #mainPlayBtn { padding: 14px 30px !important; font-size: 15px !important; border-radius: 26px !important; }
+  body.theme-myou.rt-player-compact #fullPlayerOverlay .retro-window { min-height: auto !important; border-radius: 22px !important; }
+  body.theme-myou.rt-player-compact #fullPlayerOverlay #pview-cover { width: min(46vw, 170px) !important; height: min(46vw, 170px) !important; border-radius: 14px !important; margin: 2px auto 6px auto !important; }
+  body.theme-myou.rt-player-compact #fullPlayerOverlay .full-lcd { padding: 3px 4px !important; }
+  body.theme-myou.rt-player-compact #fullPlayerOverlay .full-lcd-title { font-size: 14px !important; }
+  body.theme-myou.rt-player-compact #fullPlayerOverlay .main-transport { margin: 4px 0 !important; gap: 6px !important; }
+
+  /* Track List Density (Playlists/Search .track-row AND Home .rt-q-row) */
+  body.rt-density-compact .track-row { padding: 3px 6px !important; gap: 6px !important; }
   body.rt-density-compact .track-thumb { width: 32px !important; height: 32px !important; }
-  body.rt-density-cozy .track-row { padding: 10px 10px !important; gap: 10px !important; }
-  body.rt-density-cozy .track-thumb { width: 48px !important; height: 48px !important; }
+  body.rt-density-compact .rt-q-row { padding: 3px 6px !important; gap: 7px !important; }
+  body.rt-density-compact .rt-q-art { width: 34px !important; height: 34px !important; }
+  body.rt-density-compact .rt-q-title { font-size: 12px !important; }
+  body.rt-density-cozy .track-row { padding: 11px 11px !important; gap: 11px !important; }
+  body.rt-density-cozy .track-thumb { width: 52px !important; height: 52px !important; }
+  body.rt-density-cozy .rt-q-row { padding: 10px 11px !important; gap: 12px !important; }
+  body.rt-density-cozy .rt-q-art { width: 56px !important; height: 56px !important; }
+  body.rt-density-cozy .rt-q-title { font-size: 14px !important; }
   body.rt-perf-mode *, body.rt-perf-mode *::before, body.rt-perf-mode *::after { transition: none !important; animation: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
 </style>
@@ -7728,12 +7789,16 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     applyUiCustomizationPrefs();
     if (rerender && currentTab === 'settings') renderSettingsPage();
   }
+  window._rtDynColorCache = window._rtDynColorCache || {};
   function applyUiCustomizationPrefs() {
     const p = getUiPrefs();
     const b = document.body;
     const r = document.documentElement.style;
-    r.setProperty('--rt-ui-radius', (parseInt(p.radius, 10) || 0) + 'px');
-    b.classList.toggle('rt-custom-rad', p.radius !== 18);
+    const rad = Math.max(0, Math.min(28, parseInt(p.radius, 10) || 18));
+    const radSm = Math.max(2, Math.round(rad * 0.65));
+    r.setProperty('--rt-ui-radius', rad + 'px');
+    r.setProperty('--rt-ui-radius-sm', radSm + 'px');
+    b.classList.toggle('rt-custom-rad', true);
     b.classList.toggle('rt-myou-oled', p.myouMode === 'oled');
     b.classList.toggle('rt-myou-light', p.myouMode === 'light');
     b.classList.toggle('rt-density-compact', p.density === 'compact');
@@ -7751,41 +7816,42 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       else if (typeof applyMyouPalette === 'function') applyMyouPalette();
     }
   }
-  function extractDynamicArtColor() {
-    const img = document.getElementById('playerCoverImg');
-    if (!img || !img.src || !img.complete) return;
+  function applyDynamicHexToMyou(hex) {
+    if (!hex || typeof hexMix !== 'function' || themes[themeIdx] !== 'theme-myou' || window._rtActiveCustomId) return;
+    const rt = document.documentElement.style;
+    rt.setProperty('--myou-bg', hexMix('#141016', hex, 0.22));
+    rt.setProperty('--myou-shell', hexMix('#1B151F', hex, 0.26));
+    rt.setProperty('--myou-surf', hexMix('#241C29', hex, 0.30));
+    rt.setProperty('--myou-surf2', hexMix('#302537', hex, 0.38));
+    rt.setProperty('--myou-acc', hexMix(hex, '#FFFFFF', 0.45));
+    rt.setProperty('--myou-acc-ink', hexMix('#140C10', hex, 0.15));
+    rt.setProperty('--myou-sec', hex);
+  }
+  async function extractDynamicArtColor(explicitUrl) {
+    const p = getUiPrefs();
+    if (!p.dynamicArt || window._rtActiveCustomId || themes[themeIdx] !== 'theme-myou') return;
+    const cov = document.getElementById('npCover') || document.getElementById('miniCover');
+    const src = explicitUrl || (cov ? cov.getAttribute('src') : '');
+    if (!src || src.startsWith('data:')) return;
+    if (window._rtDynColorCache[src]) {
+      applyDynamicHexToMyou(window._rtDynColorCache[src]);
+      return;
+    }
     try {
-      const c = document.createElement('canvas'); c.width = 16; c.height = 16;
-      const g = c.getContext('2d'); g.drawImage(img, 0, 0, 16, 16);
-      const d = g.getImageData(0, 0, 16, 16).data;
-      let best = null, bestScore = 0.35;
-      for (let i = 0; i < d.length; i += 4) {
-        const r = d[i], gr = d[i+1], bl = d[i+2];
-        const mx = Math.max(r, gr, bl), mn = Math.min(r, gr, bl);
-        const sat = mx > 0 ? (mx - mn) / mx : 0;
-        const score = sat * 2.2 + (mx / 255) * (1 - Math.abs(mx/255 - 0.6));
-        if (score > bestScore && mx > 65 && sat > 0.2) { bestScore = score; best = [r, gr, bl]; }
-      }
-      if (!best) return;
-      const hex = '#' + best.map(v => Math.max(50, Math.min(245, v)).toString(16).padStart(2, '0')).join('');
-      if (typeof hexMix === 'function' && themes[themeIdx] === 'theme-myou' && !window._rtActiveCustomId) {
-        const rt = document.documentElement.style;
-        rt.setProperty('--myou-bg', hexMix('#141016', hex, 0.20));
-        rt.setProperty('--myou-shell', hexMix('#1A141D', hex, 0.24));
-        rt.setProperty('--myou-surf', hexMix('#221B26', hex, 0.28));
-        rt.setProperty('--myou-surf2', hexMix('#2C2332', hex, 0.34));
-        rt.setProperty('--myou-acc', hexMix(hex, '#FFFFFF', 0.42));
-        rt.setProperty('--myou-sec', hex);
+      const res = await fetch('/api/img_color?url=' + encodeURIComponent(src));
+      const data = await res.json();
+      if (data && data.ok && data.hex) {
+        window._rtDynColorCache[src] = data.hex;
+        applyDynamicHexToMyou(data.hex);
       }
     } catch(e) {}
   }
   (function initDynamicArtHook() {
     setTimeout(() => {
       applyUiCustomizationPrefs();
-      const cov = document.getElementById('playerCoverImg');
+      const cov = document.getElementById('npCover');
       if (cov && !cov.dataset.dynBound) {
         cov.dataset.dynBound = '1';
-        cov.crossOrigin = 'anonymous';
         cov.addEventListener('load', () => {
           const p = getUiPrefs();
           if (p.dynamicArt && !window._rtActiveCustomId && themes[themeIdx] === 'theme-myou') extractDynamicArtColor();
@@ -8305,7 +8371,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
 
     const artist = (track.artists && track.artists.length) ? track.artists.map(a => a.name).join(', ') : 'Unknown';
     const thumb = bestThumb(track.thumbnails);
-    if (thumb) { document.getElementById('npCover').src = thumb; document.getElementById('miniCover').src = thumb; }
+    if (thumb) { document.getElementById('npCover').src = thumb; document.getElementById('miniCover').src = thumb; if (typeof extractDynamicArtColor === 'function') extractDynamicArtColor(thumb); }
 
     document.getElementById('npTitle').textContent = track.title;
     document.getElementById('npArtist').textContent = artist + ' [BUFFERING...]';

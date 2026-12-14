@@ -482,7 +482,80 @@ class BridgeApi(private val ctx: Context) {
                 val ok = AppUpdater.installDownloadedApk(ctx)
                 200 to buildJsonObject { put("ok", ok); put("state", AppUpdater.state); put("error", AppUpdater.errorMsg) }.toString()
             }
+            path == "/api/img_color" -> {
+                val imgUrl = query["url"]?.trim().orEmpty()
+                val hex = extractImageColorHex(imgUrl)
+                if (hex != null) 200 to buildJsonObject { put("ok", true); put("hex", hex) }.toString()
+                else 200 to """{"ok":false}"""
+            }
             else -> 200 to """{"ok":true}"""
+        }
+    }
+
+    private fun extractImageColorHex(rawUrl: String): String? {
+        if (rawUrl.isBlank() || rawUrl.startsWith("data:")) return null
+        val bytes: ByteArray = try {
+            when {
+                rawUrl.startsWith("/api/offline/cover/") -> {
+                    val cid = rawUrl.removePrefix("/api/offline/cover/").substringBefore("?")
+                    OfflineManager.getOfflineCoverFile(ctx, cid)?.readBytes() ?: return null
+                }
+                rawUrl.startsWith("http://") || rawUrl.startsWith("https://") -> {
+                    val req = okhttp3.Request.Builder().url(rawUrl)
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+                        .build()
+                    ReTubeApp.http.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return null
+                        resp.body?.bytes() ?: return null
+                    }
+                }
+                else -> return null
+            }
+        } catch (_: Throwable) { return null }
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+        return try {
+            val w = bmp.width
+            val h = bmp.height
+            if (w <= 0 || h <= 0) return null
+            val stepX = (w / 24).coerceAtLeast(1)
+            val stepY = (h / 24).coerceAtLeast(1)
+            var bestScore = 0.0
+            var bestR = -1; var bestG = -1; var bestB = -1
+            var sumR = 0L; var sumG = 0L; var sumB = 0L; var cnt = 0L
+            val hsv = FloatArray(3)
+            var y = 0
+            while (y < h) {
+                var x = 0
+                while (x < w) {
+                    val px = bmp.getPixel(x, y)
+                    val a = (px ushr 24) and 0xFF
+                    if (a >= 128) {
+                        val r = (px ushr 16) and 0xFF
+                        val g = (px ushr 8) and 0xFF
+                        val b = px and 0xFF
+                        sumR += r; sumG += g; sumB += b; cnt++
+                        android.graphics.Color.RGBToHSV(r, g, b, hsv)
+                        val sat = hsv[1].toDouble()
+                        val v = hsv[2].toDouble()
+                        if (sat > 0.22 && v > 0.20 && v < 0.96) {
+                            val score = sat * 2.4 + (1.0 - kotlin.math.abs(v - 0.62))
+                            if (score > bestScore) {
+                                bestScore = score; bestR = r; bestG = g; bestB = b
+                            }
+                        }
+                    }
+                    x += stepX
+                }
+                y += stepY
+            }
+            if (bestR < 0) {
+                if (cnt == 0L) return null
+                bestR = (sumR / cnt).toInt(); bestG = (sumG / cnt).toInt(); bestB = (sumB / cnt).toInt()
+            }
+            String.format("#%02X%02X%02X", bestR.coerceIn(0, 255), bestG.coerceIn(0, 255), bestB.coerceIn(0, 255))
+        } finally {
+            bmp.recycle()
         }
     }
 
