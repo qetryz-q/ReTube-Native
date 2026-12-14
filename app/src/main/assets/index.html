@@ -6501,6 +6501,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     const avUrl = myCloudData.custom_avatar || acc.accountPhotoUrl || prof.avatar;
     const avImg = document.getElementById('previewAvatarImg');
     if (avImg && avUrl && avImg.src !== avUrl) avImg.src = avUrl;
+    const mobAv = document.getElementById('mobHeaderAvatar'); if (mobAv && avUrl && mobAv.src !== avUrl) mobAv.src = avUrl;
     const nameEl = document.getElementById('previewNameLine');
     const accName = myCloudData.custom_name || acc.accountName || prof.name;
     const accHandle = myCloudData.tag ? ('#' + myCloudData.tag) : (acc.channelHandle || prof.handle || '');

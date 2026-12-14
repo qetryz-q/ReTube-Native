@@ -530,39 +530,33 @@ object LocalBridgeServer {
     private fun uploadToPublicHost(fileName: String, mime: String, bytes: ByteArray): Pair<String, String>? {
         val mt = mime.toMediaType()
         val ua = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
-        // 1. freeimage.host
-        runCatching {
-            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("key", "6d207e02198a847aa98d0a2a901485a5")
-                .addFormDataPart("action", "upload").addFormDataPart("format", "json")
-                .addFormDataPart("source", fileName, bytes.toRequestBody(mt)).build()
-            ReTubeApp.http.newCall(Request.Builder().url("https://freeimage.host/api/1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
-                val txt = r.body?.string() ?: ""
-                val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
-                if (!u.isNullOrBlank()) return u to "freeimage.host"
-            }
-        }
-        // 2. qu.ax
-        runCatching {
-            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("files[]", fileName, bytes.toRequestBody(mt)).build()
-            ReTubeApp.http.newCall(Request.Builder().url("https://qu.ax/upload.php").post(body).header("User-Agent", ua).build()).execute().use { r ->
-                val txt = r.body?.string() ?: ""
-                val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
-                if (!u.isNullOrBlank()) return u to "qu.ax"
-            }
-        }
-        // 3. catbox.moe
+        val isGif = mime.contains("gif", ignoreCase = true) || fileName.endsWith(".gif", ignoreCase = true)
+        // 1. catbox.moe (permanent direct links, full animated GIF support)
         runCatching {
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("reqtype", "fileupload")
                 .addFormDataPart("fileToUpload", fileName, bytes.toRequestBody(mt)).build()
             ReTubeApp.http.newCall(Request.Builder().url("https://catbox.moe/user/api.php").post(body).header("User-Agent", ua).build()).execute().use { r ->
                 val txt = r.body?.string()?.trim() ?: ""
-                if (r.isSuccessful && txt.startsWith("https://")) return txt to "catbox.moe"
+                if (r.isSuccessful && txt.startsWith("https://files.catbox.moe/")) return txt to "catbox.moe"
             }
         }
-        // 4. uguu.se
+        // 2. freeimage.host (non-GIF images; returns direct iili.io URL)
+        if (!isGif) {
+            runCatching {
+                val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                    .addFormDataPart("key", "6d207e02198a847aa98d0a2a901485a5")
+                    .addFormDataPart("action", "upload").addFormDataPart("format", "json")
+                    .addFormDataPart("source", fileName, bytes.toRequestBody(mt)).build()
+                ReTubeApp.http.newCall(Request.Builder().url("https://freeimage.host/api/1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
+                    val txt = r.body?.string() ?: ""
+                    val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+iili\\.io[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
+                        ?: Regex("\"display_url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
+                    if (!u.isNullOrBlank()) return u to "freeimage.host"
+                }
+            }
+        }
+        // 3. uguu.se (fallback direct image/GIF host)
         runCatching {
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("files[]", fileName, bytes.toRequestBody(mt)).build()
