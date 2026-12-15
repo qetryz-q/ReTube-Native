@@ -405,7 +405,7 @@ object InnerTube {
         val sub = runsText(((cols.getOrNull(1) as? JsonObject)?.get("musicResponsiveListItemFlexColumnRenderer") as? JsonObject)?.get("text") as? JsonObject)
         val subParts = sub.split("•").map { it.trim() }.filter { it.isNotBlank() }
         val typeLabels = setOf("song", "video", "видео", "композиция", "трек", "single", "ep", "album", "альбом", "сингл", "podcast", "episode")
-        val artist = subParts.firstOrNull { it.lowercase() !in typeLabels && !Regex("^\d+:\d+").matches(it) }
+        val artist = subParts.firstOrNull { it.lowercase() !in typeLabels && !Regex("^\\d+:\\d+").matches(it) }
             ?: subParts.firstOrNull().orEmpty().ifBlank { "YouTube Music" }
         val thumb = bestThumb(((r["thumbnail"] as? JsonObject)?.get("musicThumbnailRenderer") as? JsonObject)?.get("thumbnail") as? JsonObject)
             .ifBlank { "https://i.ytimg.com/vi/$vid/hqdefault.jpg" }
@@ -420,7 +420,7 @@ object InnerTube {
         val sub = runsText(r["subtitle"] as? JsonObject)
         val subParts = sub.split("•").map { it.trim() }.filter { it.isNotBlank() }
         val typeLabels = setOf("song", "video", "видео", "композиция", "трек", "single", "ep", "album")
-        val artist = subParts.firstOrNull { it.lowercase() !in typeLabels && !Regex("^\d+:\d+").matches(it) }
+        val artist = subParts.firstOrNull { it.lowercase() !in typeLabels && !Regex("^\\d+:\\d+").matches(it) }
             ?: subParts.firstOrNull().orEmpty().ifBlank { "YouTube Music" }
         val thumb = bestThumb(((r["thumbnail"] as? JsonObject)?.get("musicThumbnailRenderer") as? JsonObject)?.get("thumbnail") as? JsonObject)
             .ifBlank { "https://i.ytimg.com/vi/$vid/hqdefault.jpg" }
