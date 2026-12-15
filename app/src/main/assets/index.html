@@ -9647,9 +9647,12 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       pushThemeToVideo();
     } else if (msg.type === 'mytube:open_account') {
       window.switchTab('account');
+    } else if (msg.type === 'mytube:video_state') {
+      try { if (window.AndroidBridge && typeof window.AndroidBridge.setVideoPlaying === 'function') window.AndroidBridge.setVideoPlaying(!!msg.playing); } catch(e) {}
     } else if (msg.type === 'mytube:video_play') {
       const a = document.getElementById('audioPlayer');
       if (a && !a.paused) a.pause();
+      try { if (window.AndroidBridge && typeof window.AndroidBridge.setVideoPlaying === 'function') window.AndroidBridge.setVideoPlaying(true); } catch(e) {}
     } else if (msg.type === 'mytube:watching') {
       window._watchingVideo = msg.video || null;
       const a = document.getElementById('audioPlayer');

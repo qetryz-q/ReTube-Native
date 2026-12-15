@@ -124,10 +124,19 @@ object InnerTube {
     suspend fun searchMusic(query: String): List<Track> {
         val body = buildJsonObject {
             put("context", webRemixCtx()); put("query", query)
-            put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
         }
         val (root, _) = postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00")
-        return if (root == null) emptyList() else extractTracks(root).distinctBy { it.id }.take(30)
+        val merged = mutableListOf<Track>()
+        if (root != null) merged.addAll(extractTracks(root))
+        if (merged.distinctBy { it.id }.size < 15) {
+            val vids = runCatching { fetchVideoFeed(query) }.getOrDefault(emptyList())
+            vids.forEach { v ->
+                if (v.id.length == 11) {
+                    merged.add(Track(v.id, v.title, v.author.ifBlank { "YouTube" }, v.thumb, v.duration))
+                }
+            }
+        }
+        return merged.distinctBy { it.id }.take(35)
     }
 
     private fun findFirstNode(el: JsonElement?, key: String): JsonElement? {
@@ -347,6 +356,7 @@ object InnerTube {
         when (el) {
             is JsonArray -> el.forEach { extractTracks(it, out) }
             is JsonObject -> {
+                (el["musicCardShelfRenderer"] as? JsonObject)?.let { parseCardShelf(it)?.let(out::add) }
                 (el["musicResponsiveListItemRenderer"] as? JsonObject)?.let { parseResponsive(it)?.let(out::add) }
                 (el["musicTwoRowItemRenderer"] as? JsonObject)?.let { parseTwoRow(it)?.let(out::add) }
                 (el["playlistPanelVideoRenderer"] as? JsonObject)?.let { parsePanel(it)?.let(out::add) }
@@ -393,11 +403,28 @@ object InnerTube {
         val title = runsText(((cols.getOrNull(0) as? JsonObject)?.get("musicResponsiveListItemFlexColumnRenderer") as? JsonObject)?.get("text") as? JsonObject)
         if (title.isBlank()) return null
         val sub = runsText(((cols.getOrNull(1) as? JsonObject)?.get("musicResponsiveListItemFlexColumnRenderer") as? JsonObject)?.get("text") as? JsonObject)
-        val artist = sub.split("•").firstOrNull()?.trim().orEmpty().ifBlank { "YouTube Music" }
+        val subParts = sub.split("•").map { it.trim() }.filter { it.isNotBlank() }
+        val typeLabels = setOf("song", "video", "видео", "композиция", "трек", "single", "ep", "album", "альбом", "сингл", "podcast", "episode")
+        val artist = subParts.firstOrNull { it.lowercase() !in typeLabels && !Regex("^\d+:\d+").matches(it) }
+            ?: subParts.firstOrNull().orEmpty().ifBlank { "YouTube Music" }
         val thumb = bestThumb(((r["thumbnail"] as? JsonObject)?.get("musicThumbnailRenderer") as? JsonObject)?.get("thumbnail") as? JsonObject)
             .ifBlank { "https://i.ytimg.com/vi/$vid/hqdefault.jpg" }
         val svid = findSetVideoId(r["playlistItemData"]) ?: findSetVideoId(r["menu"]) ?: ""
         return Track(vid, title, artist, thumb, "", svid)
+    }
+
+    private fun parseCardShelf(r: JsonObject): Track? {
+        val vid = findVideoId(r["title"]) ?: findVideoId(r["onTap"]) ?: findVideoId(r["buttons"]) ?: return null
+        val title = runsText(r["title"] as? JsonObject)
+        if (title.isBlank()) return null
+        val sub = runsText(r["subtitle"] as? JsonObject)
+        val subParts = sub.split("•").map { it.trim() }.filter { it.isNotBlank() }
+        val typeLabels = setOf("song", "video", "видео", "композиция", "трек", "single", "ep", "album")
+        val artist = subParts.firstOrNull { it.lowercase() !in typeLabels && !Regex("^\d+:\d+").matches(it) }
+            ?: subParts.firstOrNull().orEmpty().ifBlank { "YouTube Music" }
+        val thumb = bestThumb(((r["thumbnail"] as? JsonObject)?.get("musicThumbnailRenderer") as? JsonObject)?.get("thumbnail") as? JsonObject)
+            .ifBlank { "https://i.ytimg.com/vi/$vid/hqdefault.jpg" }
+        return Track(vid, title, artist, thumb)
     }
 
     private fun parseTwoRow(r: JsonObject): Track? {

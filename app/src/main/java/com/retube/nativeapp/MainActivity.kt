@@ -52,6 +52,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var loginOverlay: LinearLayout? = null
     private var loginWebView: WebView? = null
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    @Volatile private var isVideoPlaying: Boolean = false
     private var bridgePort: Int = 0
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -104,6 +107,37 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun updateMediaState(t: String, a: String, c: String, p: Boolean, d: Long, pos: Long) {
             MediaNotifService.update(applicationContext, t, a, c, p, d, pos)
+        }
+
+        @JavascriptInterface
+        fun setVideoPlaying(playing: Boolean) {
+            isVideoPlaying = playing
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runOnUiThread {
+                    runCatching {
+                        val b = android.app.PictureInPictureParams.Builder()
+                            .setAspectRatio(android.util.Rational(16, 9))
+                            .setAutoEnterEnabled(playing)
+                        setPictureInPictureParams(b.build())
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun enterPipMode() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    runCatching {
+                        val b = android.app.PictureInPictureParams.Builder()
+                            .setAspectRatio(android.util.Rational(16, 9))
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            b.setAutoEnterEnabled(isVideoPlaying)
+                        }
+                        enterPictureInPictureMode(b.build())
+                    }
+                }
+            }
         }
 
         @JavascriptInterface
@@ -196,6 +230,28 @@ class MainActivity : ComponentActivity() {
             webChromeClient = object : WebChromeClient() {
                 override fun getDefaultVideoPoster(): android.graphics.Bitmap {
                     return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+                }
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    if (view == null) return
+                    if (customView != null) {
+                        callback?.onCustomViewHidden()
+                        return
+                    }
+                    customView = view
+                    customViewCallback = callback
+                    rootLayout.addView(view, FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                    ))
+                    val ctrl = WindowInsetsControllerCompat(window, window.decorView)
+                    ctrl.hide(WindowInsetsCompat.Type.systemBars())
+                    ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+                override fun onHideCustomView() {
+                    customView?.let { rootLayout.removeView(it) }
+                    customView = null
+                    customViewCallback?.onCustomViewHidden()
+                    customViewCallback = null
+                    WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
                 }
                 override fun onShowFileChooser(vw: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                     fileChooserCallback?.onReceiveValue(null)
@@ -318,6 +374,27 @@ class MainActivity : ComponentActivity() {
     private fun closeGoogleLoginOverlay() {
         loginWebView?.stopLoading(); loginWebView?.destroy(); loginWebView = null
         loginOverlay?.let { rootLayout.removeView(it) }; loginOverlay = null
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (isVideoPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode) {
+            runCatching {
+                val params = android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(android.util.Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        topBarScrim.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        bottomBarScrim.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        runCatching {
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('rt-pip-changed',{detail:{inPip:${isInPictureInPictureMode}}}));", null)
+        }
     }
 
     override fun onDestroy() {

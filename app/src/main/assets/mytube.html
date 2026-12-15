@@ -4843,6 +4843,15 @@
         }
       } catch {}
     }
+    try {
+      const sendVidState = (pl) => {
+        try { window.parent.postMessage({ type: 'mytube:video_state', playing: !!pl }, '*'); } catch {}
+      };
+      video.addEventListener('play', () => sendVidState(true));
+      video.addEventListener('playing', () => sendVidState(true));
+      video.addEventListener('pause', () => sendVidState(false));
+      video.addEventListener('ended', () => sendVidState(false));
+    } catch {}
     window.addEventListener('message', (ev) => {
       if (ev.data && ev.data.type === 'retube:sys_pip') {
         document.body.classList.toggle('sys-pip', !!ev.data.inPip);
