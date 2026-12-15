@@ -5353,6 +5353,14 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   body.rt-density-cozy .rt-q-title { font-size: 14px !important; }
   body.rt-perf-mode *, body.rt-perf-mode *::before, body.rt-perf-mode *::after { transition: none !important; animation: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
+
+  body.sys-pip > *:not(#mytubePane):not(#mytubeFrame) { display: none !important; }
+  body.sys-pip #mytubePane, body.sys-pip #mytubeFrame {
+    display: block !important; position: fixed !important; inset: 0 !important;
+    width: 100vw !important; height: 100vh !important; z-index: 99999 !important;
+    border: none !important; border-radius: 0 !important; margin: 0 !important;
+  }
+
 </style>
 </head>
 <body>
@@ -5922,9 +5930,72 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   function toggleRepeatMode() { isRepeat = !isRepeat; audio.loop = isRepeat; document.getElementById('repeatBtn').classList.toggle('active-toggle', isRepeat); }
   function formatTime(sec) { return (!sec || isNaN(sec) || !isFinite(sec)) ? '00:00' : String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(Math.floor(sec % 60)).padStart(2, '0'); }
 
+  window._rtCrossfadeSec = Number(localStorage.getItem('rt_crossfade_sec') || 0) || 0;
+  window._rtCrossfadeOutActive = false;
+  window._rtCrossfadeFadeInPending = false;
+  window._rtCrossfadeRaf = null;
+  window._rtBaseVolume = 1.0;
+
+  function setCrossfadeSec(sec) {
+    window._rtCrossfadeSec = Math.max(0, Math.min(12, Number(sec) || 0));
+    localStorage.setItem('rt_crossfade_sec', String(window._rtCrossfadeSec));
+    if (typeof renderSettingsPage === 'function') renderSettingsPage();
+  }
+  function cancelCrossfadeAnim(restoreVol = true) {
+    if (window._rtCrossfadeRaf) { cancelAnimationFrame(window._rtCrossfadeRaf); window._rtCrossfadeRaf = null; }
+    window._rtCrossfadeOutActive = false;
+    if (restoreVol && audio) {
+      const target = Math.max(0.05, Math.min(1, Number(window._rtBaseVolume) || 1));
+      audio.volume = target;
+    }
+  }
+  function runVolumeRamp(fromVol, toVol, durationMs, onDone) {
+    if (window._rtCrossfadeRaf) cancelAnimationFrame(window._rtCrossfadeRaf);
+    const t0 = performance.now();
+    const dur = Math.max(120, durationMs);
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = p * p * (3 - 2 * p);
+      try { audio.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * eased)); } catch(e) {}
+      if (p < 1) {
+        window._rtCrossfadeRaf = requestAnimationFrame(step);
+      } else {
+        window._rtCrossfadeRaf = null;
+        if (onDone) onDone();
+      }
+    };
+    window._rtCrossfadeRaf = requestAnimationFrame(step);
+  }
+  try {
+    audio.addEventListener('playing', () => {
+      if (window._rtCrossfadeFadeInPending && window._rtCrossfadeSec > 0) {
+        window._rtCrossfadeFadeInPending = false;
+        const target = Math.max(0.05, Math.min(1, Number(window._rtBaseVolume) || 1));
+        audio.volume = 0.02;
+        runVolumeRamp(0.02, target, window._rtCrossfadeSec * 650);
+      }
+    });
+  } catch(e) {}
+
   audio.addEventListener('timeupdate', () => {
     if (isDraggingSeek) return;
     const cur = audio.currentTime || 0, dur = audio.duration || 0;
+    const xf = window._rtCrossfadeSec || 0;
+    if (xf > 0 && !isRepeat && !audio.paused && dur > xf + 3 && currentTracks.length > 1) {
+      const rem = dur - cur;
+      if (rem <= xf && rem > 0.25 && !window._rtCrossfadeOutActive) {
+        window._rtCrossfadeOutActive = true;
+        window._rtBaseVolume = audio.volume > 0.1 ? audio.volume : (window._rtBaseVolume || 1.0);
+        const fadeMs = Math.max(300, (rem - 0.15) * 1000);
+        runVolumeRamp(audio.volume, 0.02, fadeMs, () => {
+          if (!audio.paused && window._rtCrossfadeOutActive) {
+            window._rtCrossfadeOutActive = false;
+            window._rtCrossfadeFadeInPending = true;
+            nextTrack();
+          }
+        });
+      }
+    }
     document.getElementById('timeCur').textContent = formatTime(cur);
     document.getElementById('timeDur').textContent = formatTime(dur);
     if (dur > 0 && isFinite(dur)) document.getElementById('seekFill').style.width = ((cur / dur) * 100) + '%';
@@ -8168,6 +8239,14 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
             </div>
             <label class="rt-sw"><input type="checkbox" ${isNorm?'checked':''} onchange="if(typeof toggleNormalizer==='function')toggleNormalizer();renderSettingsPage();"><span class="rt-sw-track"></span></label>
           </div>
+          <div class="rt-set-row-col">
+            <div class="rt-set-lbl">Crossfade (Smooth Track Transitions)</div>
+            <div class="rt-set-sub" style="margin-bottom:6px;">Fade out current track and fade in the next track seamlessly</div>
+            <div class="rt-chip-row">
+              ${[[0,'Off'],[2,'2s'],[4,'4s'],[6,'6s'],[8,'8s']].map(([sec,lbl]) =>
+                `<button class="rt-chip ${Number(localStorage.getItem('rt_crossfade_sec')||0)===sec?'active':''}" onclick="setCrossfadeSec(${sec})">${lbl}</button>`).join('')}
+            </div>
+          </div>
           <div class="rt-set-row">
             <div class="rt-set-info">
               <div class="rt-set-lbl">SponsorBlock (Video)</div>
@@ -8563,6 +8642,12 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     updateModalLikeBtn(track.videoId);
     updateMediaSession(track, artist, thumb);
 
+    if (!window._rtCrossfadeFadeInPending) {
+      cancelCrossfadeAnim(true);
+    } else {
+      window._rtCrossfadeOutActive = false;
+      audio.volume = 0.02;
+    }
     audio.pause();
     audio.src = '/api/stream/' + track.videoId;
     audio.load();
@@ -9510,6 +9595,16 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     if (frameLoaded) pushProfileToVideo();
   }, 5000);
 
+
+  window.addEventListener('rt-pip-changed', (ev) => {
+    const inPip = !!(ev && ev.detail && ev.detail.inPip);
+    document.body.classList.toggle('sys-pip', inPip);
+    const fr = document.getElementById('mytubeFrame');
+    if (fr && fr.contentWindow) {
+      fr.contentWindow.postMessage({ type: 'retube:sys_pip', inPip }, '*');
+    }
+  });
+
   window.addEventListener('message', (ev) => {
     const msg = ev.data;
     if (!msg || typeof msg !== 'object') return;
@@ -9538,6 +9633,12 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     } else if (msg.type === 'mytube:expand_from_pip') {
       videoMiniState.active = false;
       window.switchMainMode('video');
+    } else if (msg.type === 'mytube:enter_sys_pip') {
+      videoMiniState.active = false;
+      window.switchMainMode('video');
+      if (window.AndroidBridge && typeof window.AndroidBridge.enterPipMode === 'function') {
+        window.AndroidBridge.enterPipMode();
+      }
     } else if (msg.type === 'mytube:ready') {
       pushThemeToVideo();
       pushProfileToVideo();

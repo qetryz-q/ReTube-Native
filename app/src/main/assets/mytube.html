@@ -2326,6 +2326,20 @@
 .mt-skel-thumb{width:100%;aspect-ratio:16/9;background:linear-gradient(90deg,rgba(128,128,128,.14) 25%,rgba(128,128,128,.28) 50%,rgba(128,128,128,.14) 75%);background-size:200% 100%;animation:mtShimmer 1.2s infinite}
 .mt-skel-line{height:12px;margin:10px 10px 0;border-radius:6px;background:linear-gradient(90deg,rgba(128,128,128,.14) 25%,rgba(128,128,128,.28) 50%,rgba(128,128,128,.14) 75%);background-size:200% 100%;animation:mtShimmer 1.2s infinite}
 *{-webkit-tap-highlight-color:transparent} body{overscroll-behavior-y:contain}
+
+  body.sys-pip #watch-page,
+  body.sys-pip #watch-page.minimized {
+    position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
+    margin: 0 !important; padding: 0 !important; border-radius: 0 !important; z-index: 99999 !important;
+  }
+  body.sys-pip .watch-body, body.sys-pip .watch-side-col, body.sys-pip .p-overlay,
+  body.sys-pip .mini-overlay, body.sys-pip .settings-sheet, body.sys-pip header, body.sys-pip .nav-bar {
+    display: none !important;
+  }
+  body.sys-pip .watch-main-col, body.sys-pip .player-wrap, body.sys-pip #video {
+    width: 100vw !important; height: 100vh !important; max-height: 100vh !important; aspect-ratio: auto !important;
+  }
+
 </style>
   <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.15.1/dist/shaka-player.compiled.js" defer></script>
 </head>
@@ -2411,14 +2425,18 @@
       <div class="p-toast" id="p-toast"></div>
       <div class="p-cc-box" id="p-cc-box"></div>
 
-      <!-- Мини-плеер -->
+      <!-- Picture-in-Picture (PiP) оверлей -->
       <div class="mini-overlay" id="mini-overlay">
         <div class="mini-top">
           <button class="mini-btn" id="mini-play" onclick="togglePlay(event)" title="Play / Pause"></button>
           <div class="mini-top-right">
-            <button class="mini-btn mini-btn-sm" onclick="resizeMiniBy(-60, event)" title="Smaller">−</button>
-            <button class="mini-btn mini-btn-sm" onclick="resizeMiniBy(60, event)" title="Larger">+</button>
-            <button class="mini-btn mini-btn-sm" onclick="expandWatch(event)" title="Expand">⤢</button>
+            <button class="mini-btn mini-btn-sm" onclick="expandWatch(event)" title="Open Player (Normal)">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+            </button>
+            <button class="mini-btn mini-btn-sm" onclick="expandToFullscreen(event)" title="Fullscreen">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
+            <button class="mini-btn mini-btn-sm" onclick="enterSystemPip(event)" title="System PiP (over other apps)">⧉</button>
             <button class="mini-btn mini-btn-sm" onclick="closeWatch(event)" title="Close">
               <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
@@ -2431,9 +2449,12 @@
       <!-- Основной оверлей плеера -->
       <div class="p-overlay" id="p-overlay">
         <div class="p-top">
-          <button class="p-icon-btn" onclick="minimizeWatch(event)" title="Minimize to mini-player">
-            <svg class="ico" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button class="p-icon-btn" onclick="minimizeWatch(event)" title="Picture-in-Picture">
+              <svg class="ico" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="6" rx="1" fill="currentColor"/></svg>
+            </button>
+            <button class="p-badge-btn" onclick="enterSystemPip(event)" title="System Picture-in-Picture" style="font-size:11px;padding:4px 8px;">PiP</button>
+          </div>
           <div style="display:flex; gap:8px; align-items:center;">
             <button class="p-badge-btn" id="p-cc-btn" style="display:none;" onclick="quickToggleCC(event)" title="Subtitles">CC</button>
             <button class="p-badge-btn" id="p-gear-btn" onclick="openSettings(event)">
@@ -4785,7 +4806,7 @@
       applySavedMiniRect();
       notifyParentMiniState();
     }
-    function expandWatch(e) {
+    function expandWatch(e, wantFs) {
       if (e) e.stopPropagation();
       const wasHosted = pipHosted;
       pipHosted = false;
@@ -4794,10 +4815,39 @@
       watchPage.classList.remove('minimized');
       notifyParentMiniState();
       if (wasHosted) {
-        try { window.parent.postMessage({ type: 'mytube:expand_from_pip' }, '*'); } catch {}
+        try { window.parent.postMessage({ type: 'mytube:expand_from_pip', fullscreen: !!wantFs }, '*'); } catch {}
       }
       showControls();
     }
+    function expandToFullscreen(e) {
+      if (e) e.stopPropagation();
+      expandWatch(e, true);
+      const tryFs = () => {
+        try {
+          if (!document.fullscreenElement) {
+            if (playerWrap.requestFullscreen) playerWrap.requestFullscreen();
+            else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+          }
+        } catch {}
+      };
+      tryFs();
+      setTimeout(tryFs, 120);
+    }
+    function enterSystemPip(e) {
+      if (e) e.stopPropagation();
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'mytube:enter_sys_pip' }, '*');
+        } else if (window.AndroidBridge && typeof window.AndroidBridge.enterPipMode === 'function') {
+          window.AndroidBridge.enterPipMode();
+        }
+      } catch {}
+    }
+    window.addEventListener('message', (ev) => {
+      if (ev.data && ev.data.type === 'retube:sys_pip') {
+        document.body.classList.toggle('sys-pip', !!ev.data.inPip);
+      }
+    });
     function closeWatch(e) {
       if (e) e.stopPropagation();
       if (document.fullscreenElement) document.exitFullscreen?.();
