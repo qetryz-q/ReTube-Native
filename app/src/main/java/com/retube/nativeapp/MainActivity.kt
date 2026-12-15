@@ -55,6 +55,9 @@ class MainActivity : ComponentActivity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     @Volatile private var isVideoPlaying: Boolean = false
+    private var bootSplashView: View? = null
+    @Volatile private var splashAnimDone: Boolean = false
+    @Volatile private var pageLoadedOnce: Boolean = false
     private var bridgePort: Int = 0
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -107,6 +110,16 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun updateMediaState(t: String, a: String, c: String, p: Boolean, d: Long, pos: Long) {
             MediaNotifService.update(applicationContext, t, a, c, p, d, pos)
+        }
+
+        @JavascriptInterface
+        fun getPref(key: String): String {
+            return getSharedPreferences("retube_ui_prefs", MODE_PRIVATE).getString(key, "") ?: ""
+        }
+
+        @JavascriptInterface
+        fun setPref(key: String, value: String) {
+            getSharedPreferences("retube_ui_prefs", MODE_PRIVATE).edit().putString(key, value).apply()
         }
 
         @JavascriptInterface
@@ -309,6 +322,8 @@ class MainActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     view?.evaluateJavascript(INJECT_JS, null)
+                    pageLoadedOnce = true
+                    tryDismissBootSplash()
                 }
             }
             loadUrl("http://127.0.0.1:$bridgePort/")
@@ -319,6 +334,7 @@ class MainActivity : ComponentActivity() {
         mainCol.addView(bottomBarScrim)
         rootLayout.addView(mainCol)
         setContentView(rootLayout)
+        showRetroBootSplash()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -395,6 +411,166 @@ class MainActivity : ComponentActivity() {
         runCatching {
             webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('rt-pip-changed',{detail:{inPip:${isInPictureInPictureMode}}}));", null)
         }
+    }
+
+    private fun tryDismissBootSplash() {
+        val v = bootSplashView ?: return
+        if (!splashAnimDone || !pageLoadedOnce) return
+        bootSplashView = null
+        v.animate()
+            .alpha(0f)
+            .scaleX(1.06f)
+            .scaleY(1.06f)
+            .setDuration(180L)
+            .withEndAction { runCatching { rootLayout.removeView(v) } }
+            .start()
+    }
+
+    private fun showRetroBootSplash() {
+        val dp = resources.displayMetrics.density
+        val overlay = object : FrameLayout(this) {
+            private val scanPaint = android.graphics.Paint().apply {
+                color = Color.argb(26, 255, 255, 255)
+                strokeWidth = dp.coerceAtLeast(1f)
+            }
+            override fun dispatchDraw(canvas: android.graphics.Canvas) {
+                super.dispatchDraw(canvas)
+                var y = 0f
+                val step = 4f * dp
+                while (y < height) {
+                    canvas.drawLine(0f, y, width.toFloat(), y, scanPaint)
+                    y += step
+                }
+            }
+        }.apply {
+            setBackgroundColor(Color.parseColor("#0B0D11"))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            isClickable = true
+        }
+
+        val crtBeam = View(this).apply {
+            setBackgroundColor(Color.parseColor("#8CF7FF"))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (3 * dp).toInt(), Gravity.CENTER
+            )
+            scaleX = 0.04f
+            alpha = 0.95f
+        }
+        overlay.addView(crtBeam)
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+            )
+            alpha = 0f
+            scaleX = 0.86f
+            scaleY = 0.86f
+        }
+
+        val iconFrame = FrameLayout(this).apply {
+            val pad = (6 * dp).toInt()
+            setPadding(pad, pad, pad, pad)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#11161F"))
+                setStroke((2 * dp).toInt(), Color.parseColor("#58F2C6"))
+                cornerRadius = 18f * dp
+            }
+            layoutParams = LinearLayout.LayoutParams((92 * dp).toInt(), (92 * dp).toInt()).apply {
+                bottomMargin = (14 * dp).toInt()
+            }
+        }
+        val iconImg = android.widget.ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        iconFrame.addView(iconImg)
+        col.addView(iconFrame)
+
+        val titleTv = TextView(this).apply {
+            text = "RETUBE // OS"
+            setTextColor(Color.parseColor("#E6F4FF"))
+            textSize = 18f
+            typeface = android.graphics.Typeface.MONOSPACE
+            letterSpacing = 0.14f
+            gravity = Gravity.CENTER
+        }
+        col.addView(titleTv)
+
+        val subTv = TextView(this).apply {
+            text = "> BOOT AUDIO CORE..."
+            setTextColor(Color.parseColor("#58F2C6"))
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.MONOSPACE
+            gravity = Gravity.CENTER
+            setPadding(0, (6 * dp).toInt(), 0, (12 * dp).toInt())
+        }
+        col.addView(subTv)
+
+        val barFrame = FrameLayout(this).apply {
+            val pad = (3 * dp).toInt()
+            setPadding(pad, pad, pad, pad)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#080A0E"))
+                setStroke((1.5f * dp).toInt(), Color.parseColor("#3B4A5E"))
+                cornerRadius = 4f * dp
+            }
+            layoutParams = LinearLayout.LayoutParams((184 * dp).toInt(), (14 * dp).toInt())
+        }
+        val barFill = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#58F2C6"))
+                cornerRadius = 2f * dp
+            }
+            layoutParams = FrameLayout.LayoutParams(1, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        barFrame.addView(barFill)
+        col.addView(barFrame)
+
+        overlay.addView(col)
+        rootLayout.addView(overlay)
+        bootSplashView = overlay
+
+        crtBeam.animate().scaleX(1f).setDuration(130L).withEndAction {
+            crtBeam.animate().alpha(0f).scaleY(28f).setDuration(120L).start()
+        }.start()
+
+        col.animate()
+            .alpha(1f).scaleX(1f).scaleY(1f)
+            .setStartDelay(100L)
+            .setDuration(220L)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.25f))
+            .start()
+
+        val maxBarW = (176 * dp).toInt()
+        val anim = android.animation.ValueAnimator.ofInt(1, maxBarW).apply {
+            startDelay = 180L
+            duration = 520L
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { va ->
+                val lp = barFill.layoutParams
+                lp.width = va.animatedValue as Int
+                barFill.layoutParams = lp
+                if (va.animatedFraction > 0.72f) subTv.text = "> SYSTEM READY [OK]"
+            }
+        }
+        anim.start()
+
+        overlay.postDelayed({
+            splashAnimDone = true
+            tryDismissBootSplash()
+        }, 820L)
+        overlay.postDelayed({
+            splashAnimDone = true
+            pageLoadedOnce = true
+            tryDismissBootSplash()
+        }, 1500L)
     }
 
     override fun onDestroy() {

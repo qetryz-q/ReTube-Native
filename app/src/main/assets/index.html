@@ -5737,12 +5737,25 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
     'theme-roblox': 'ROBLOX Virtual Playworld (2008)',
     'theme-myou': 'Material You — Monet Tonal Design'
   };
-  let themeIdx = parseInt(localStorage.getItem('rt_theme') || '0', 10) % themes.length;
+  function rtReadPref(k, defVal) {
+    try {
+      const nv = (window.AndroidBridge && typeof window.AndroidBridge.getPref === 'function') ? window.AndroidBridge.getPref(k) : '';
+      if (nv !== '' && nv !== null && nv !== undefined) { localStorage.setItem(k, nv); return nv; }
+    } catch(e) {}
+    const lv = localStorage.getItem(k);
+    return (lv !== null && lv !== undefined && lv !== '') ? lv : defVal;
+  }
+  function rtWritePref(k, v) {
+    const sv = String(v);
+    try { localStorage.setItem(k, sv); } catch(e) {}
+    try { if (window.AndroidBridge && typeof window.AndroidBridge.setPref === 'function') window.AndroidBridge.setPref(k, sv); } catch(e) {}
+  }
+  let themeIdx = (parseInt(rtReadPref('rt_theme', '0'), 10) || 0) % themes.length;
   function applyTheme() {
     const curTheme = themes[themeIdx];
     const wasVideoMode = document.body.classList.contains('video-mode');
     document.body.className = curTheme + (wasVideoMode ? ' video-mode' : '');
-    localStorage.setItem('rt_theme', themeIdx);
+    rtWritePref('rt_theme', themeIdx);
     const skinBtn = document.getElementById('bannerSkinBtn');
     if (skinBtn) skinBtn.textContent = `[Skin: ${themeNames[themeIdx]}]`;
     const subTag = document.getElementById('bannerSubTag');
@@ -5930,7 +5943,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   function toggleRepeatMode() { isRepeat = !isRepeat; audio.loop = isRepeat; document.getElementById('repeatBtn').classList.toggle('active-toggle', isRepeat); }
   function formatTime(sec) { return (!sec || isNaN(sec) || !isFinite(sec)) ? '00:00' : String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(Math.floor(sec % 60)).padStart(2, '0'); }
 
-  window._rtCrossfadeSec = Number(localStorage.getItem('rt_crossfade_sec') || 0) || 0;
+  window._rtCrossfadeSec = Number(rtReadPref('rt_crossfade_sec', '0')) || 0;
   window._rtCrossfadeOutActive = false;
   window._rtCrossfadeFadeInPending = false;
   window._rtCrossfadeRaf = null;
@@ -5938,7 +5951,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
 
   function setCrossfadeSec(sec) {
     window._rtCrossfadeSec = Math.max(0, Math.min(12, Number(sec) || 0));
-    localStorage.setItem('rt_crossfade_sec', String(window._rtCrossfadeSec));
+    rtWritePref('rt_crossfade_sec', String(window._rtCrossfadeSec));
     if (typeof renderSettingsPage === 'function') renderSettingsPage();
   }
   function cancelCrossfadeAnim(restoreVol = true) {
@@ -7986,7 +7999,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
       perfMode: false, autoRadio: true,
       liquidGlass: false, lgBlur: 22, lgOpacity: 40, lgShine: 55
     };
-    try { return Object.assign(defs, JSON.parse(localStorage.getItem('rt_ui_prefs_v1') || '{}')); }
+    try { return Object.assign(defs, JSON.parse(rtReadPref('rt_ui_prefs_v1', '{}') || '{}')); }
     catch(e) { return defs; }
   }
   function getMtSettings() {
@@ -8000,7 +8013,7 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   }
   function setUiPref(key, val, rerender = false) {
     const p = getUiPrefs(); p[key] = val;
-    try { localStorage.setItem('rt_ui_prefs_v1', JSON.stringify(p)); } catch(e) {}
+    try { rtWritePref('rt_ui_prefs_v1', JSON.stringify(p)); } catch(e) {}
     applyUiCustomizationPrefs(false);
     if (rerender && currentTab === 'settings') renderSettingsPage();
   }

@@ -49,7 +49,14 @@ object LocalBridgeServer {
         if (started && port > 0) return port
         val appCtx = ctx.applicationContext
         api = BridgeApi(appCtx)
-        val server = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
+        val server = try {
+            ServerSocket().apply {
+                reuseAddress = true
+                bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), 19807), 64)
+            }
+        } catch (_: Exception) {
+            ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
+        }
         port = server.localPort
         started = true
         Thread {
