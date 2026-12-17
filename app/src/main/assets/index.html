@@ -5800,55 +5800,66 @@ body.theme-emo .mob-nav-btn.active { color: #FF7AB8 !important; }
 /* 6. FRUTIGER METRO 2010 */
 body.theme-fmetro {
   background:
-    radial-gradient(circle at 92% 6%, rgba(16,185,129,0.16) 0%, transparent 45%),
-    radial-gradient(circle at 6% 88%, rgba(14,165,233,0.13) 0%, transparent 42%),
-    linear-gradient(180deg, #EEF6F3 0%, #E3F0EC 100%) !important;
+    radial-gradient(circle at 90% 8%, rgba(32,201,142,0.18) 0%, transparent 45%),
+    radial-gradient(circle at 8% 88%, rgba(20,184,166,0.15) 0%, transparent 42%),
+    linear-gradient(180deg, #10241D 0%, #0A1813 100%) !important;
   background-attachment: fixed !important;
+  color: #E8FFF5 !important;
 }
 body.theme-fmetro #mobileTopBar {
-  background: linear-gradient(180deg, #25C98E 0%, #0E9E6C 49%, #088559 50%, #12A974 100%) !important;
-  border-bottom: 2px solid #066343 !important;
+  background: linear-gradient(180deg, #22C087 0%, #0E9666 49%, #087A52 50%, #109E6B 100%) !important;
+  border-bottom: 2px solid #06573A !important;
 }
 body.theme-fmetro #sectionTitle,
 body.theme-fmetro .rt-shelf-hd {
-  background: linear-gradient(90deg, #0D9D6B 0%, #14B59E 100%) !important;
-  border: 1px solid #087851 !important;
+  background: linear-gradient(90deg, #0D8B5F 0%, #14A08A 100%) !important;
+  border: 1px solid #1CB888 !important;
   border-radius: 3px !important;
   color: #FFFFFF !important;
 }
-body.theme-fmetro .rt-shelf-title { color: #FFFFFF !important; text-shadow: 0 -1px 0 rgba(0,0,0,0.28) !important; }
+body.theme-fmetro .rt-shelf-title { color: #FFFFFF !important; text-shadow: 0 -1px 0 rgba(0,0,0,0.35) !important; }
 body.theme-fmetro .rt-shelf-tag {
-  background: rgba(0,0,0,0.22) !important; color: #E6FFF6 !important; border-color: rgba(255,255,255,0.35) !important;
+  background: rgba(0,0,0,0.28) !important; color: #C9FFE8 !important; border-color: rgba(152,251,152,0.35) !important;
 }
 body.theme-fmetro .media-card,
 body.theme-fmetro .quick-tile,
 body.theme-fmetro #searchBox {
-  background: #FFFFFF !important;
-  border: 1px solid #B7D9CE !important;
-  border-radius: 3px !important;
-  box-shadow: 0 2px 5px rgba(8,70,52,0.08) !important;
+  background: linear-gradient(180deg, #1B392E 0%, #142B22 100%) !important;
+  border: 1px solid #2E6450 !important;
+  border-radius: 4px !important;
+  color: #E8FFF5 !important;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.32) !important;
 }
 body.theme-fmetro .track-row {
-  background: #FFFFFF !important;
-  border: 1px solid #CBE4DC !important;
-  border-radius: 3px !important;
+  background: linear-gradient(180deg, #19352A 0%, #132920 100%) !important;
+  border: 1px solid #295947 !important;
+  border-radius: 4px !important;
+  color: #E8FFF5 !important;
   margin-bottom: 4px !important;
 }
 body.theme-fmetro .rt-hero-mix {
-  background: linear-gradient(135deg, #FFFFFF 0%, #D9F5EC 100%) !important;
-  border: 1px solid #68C6A8 !important;
+  background: linear-gradient(135deg, #194234 0%, #112C23 62%, #13443C 100%) !important;
+  border: 1px solid #2F7D63 !important;
+  color: #E8FFF5 !important;
 }
 body.theme-fmetro .btn-green,
 body.theme-fmetro .rt-hero-btn {
-  background: linear-gradient(180deg, #20C489 0%, #0B9463 100%) !important;
+  background: linear-gradient(180deg, #22C48A 0%, #0B9262 100%) !important;
   border: 1px solid #066B47 !important; color: #FFFFFF !important;
 }
 body.theme-fmetro #mobileBottomNav {
-  background: linear-gradient(180deg, #FFFFFF 0%, #E5F4EF 100%) !important;
-  border-top: 1px solid #96CEBC !important;
+  background: linear-gradient(180deg, #152E24 0%, #0D1E17 100%) !important;
+  border-top: 1px solid #2D624E !important;
+  box-shadow: 0 -2px 10px rgba(0,0,0,0.45) !important;
+}
+body.theme-fmetro #mobileBottomNav .mob-nav-btn {
+  color: #A4D8C4 !important;
+}
+body.theme-fmetro #mobileBottomNav .mob-nav-btn.active {
+  color: #98FB98 !important;
 }
 body.theme-fmetro .mob-nav-btn.active .mob-nav-pill {
-  background: linear-gradient(180deg, #1AB880 0%, #0B8F60 100%) !important;
+  background: linear-gradient(180deg, #1DB880 0%, #0C8B5D 100%) !important;
   color: #FFFFFF !important;
 }
 
@@ -8587,12 +8598,23 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
     catch(e) { return defs; }
   }
   function getMtSettings() {
-    try { return Object.assign({ defaultQuality: 720, sponsorBlock: true, hideShorts: false }, JSON.parse(localStorage.getItem('mytube_settings') || '{}')); }
-    catch(e) { return { defaultQuality: 720, sponsorBlock: true, hideShorts: false }; }
+    try {
+      const raw = (typeof rtReadPref === 'function' ? rtReadPref('mytube_settings') : null) || localStorage.getItem('mytube_settings') || '{}';
+      return Object.assign({ defaultQuality: 720, sponsorBlock: true, hideShorts: false, playerSkin: 'modern' }, JSON.parse(raw));
+    }
+    catch(e) { return { defaultQuality: 720, sponsorBlock: true, hideShorts: false, playerSkin: 'modern' }; }
   }
   function setMtSetting(k, v, rerender = true) {
     const m = getMtSettings(); m[k] = v;
-    try { localStorage.setItem('mytube_settings', JSON.stringify(m)); } catch(e) {}
+    try {
+      const s = JSON.stringify(m);
+      localStorage.setItem('mytube_settings', s);
+      if (typeof rtWritePref === 'function') rtWritePref('mytube_settings', s);
+    } catch(e) {}
+    try {
+      const fr = document.getElementById('mytubeFrame');
+      if (fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'retube:mt_settings', settings: m }, '*');
+    } catch(e) {}
     if (rerender && currentTab === 'settings') renderSettingsPage();
   }
   function setUiPref(key, val, rerender = false) {
@@ -8863,6 +8885,21 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
             <div class="rt-chip-row">
               ${[[1080,'1080p'],[720,'720p'],[480,'480p'],[360,'360p']].map(([q,lbl]) =>
                 `<button class="rt-chip ${Number(mt.defaultQuality||720)===q?'active':''}" onclick="setMtSetting('defaultQuality',${q})">${lbl}</button>`).join('')}
+            </div>
+          </div>
+          <div class="rt-set-row-col">
+            <div class="rt-set-lbl">Video Player Style (YouTube Era)</div>
+            <div class="rt-set-sub">Classic YouTube player controls from 2006–2015</div>
+            <div class="rt-chip-row">
+              ${[
+                ['modern','2015+ Modern'],
+                ['yt2006','2006–2008 Silver'],
+                ['yt2008','2008–2010 Glossy'],
+                ['yt2010','2010–2011 Red/Silver'],
+                ['yt2011','2011–2012 Cosmic Panda'],
+                ['yt2013','2013–2015 Flat Dark']
+              ].map(([sk,lbl]) =>
+                `<button class="rt-chip ${(mt.playerSkin||'modern')===sk?'active':''}" onclick="setMtSetting('playerSkin','${sk}')">${lbl}</button>`).join('')}
             </div>
           </div>
         </div>
