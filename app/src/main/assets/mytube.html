@@ -4307,8 +4307,11 @@
         const data = await (await fetch('/mt/api/channel?' + params.toString())).json();
         if (data.error) { chBody.innerHTML = `<p class="err" style="padding:16px;">Error: ${esc(data.error)}</p>`; return; }
 
+        data.videos = Array.isArray(data.videos) ? data.videos : [];
+        data.shorts = Array.isArray(data.shorts) ? data.shorts : [];
+        data.playlists = Array.isArray(data.playlists) ? data.playlists : [];
         channelData = data;
-        document.getElementById('ch-top-title').textContent = data.title;
+        document.getElementById('ch-top-title').textContent = data.title || name || 'Channel';
         chBody.innerHTML = `
           ${data.banner ? `<img class="ch-banner" referrerpolicy="no-referrer" src="${esc(data.banner)}" onerror="this.remove()">` : ''}
           <div class="ch-header">

@@ -584,8 +584,49 @@ class BridgeApi(private val ctx: Context) {
                 200 to buildJsonObject { put("videos", buildJsonArray { list.forEach { add(videoJson(it)) } }); put("continuation", JsonNull) }.toString()
             }
             path == "/api/search" -> {
-                val list = InnerTube.fetchVideoFeed(q["q"] ?: "")
-                200 to buildJsonObject { put("videos", buildJsonArray { list.forEach { add(videoJson(it)) } }); put("channels", buildJsonArray {}); put("continuation", JsonNull) }.toString()
+                val (list, chs) = InnerTube.searchVideoFeedWithChannels(q["q"] ?: "")
+                200 to buildJsonObject {
+                    put("videos", buildJsonArray { list.forEach { add(videoJson(it)) } })
+                    put("channels", buildJsonArray {
+                        chs.forEach { c ->
+                            add(buildJsonObject {
+                                put("id", c.id); put("title", c.title); put("handle", c.handle)
+                                put("avatar", c.avatar); put("subscribers", c.subscribers); put("videosCount", c.videosCount)
+                            })
+                        }
+                    })
+                    put("continuation", JsonNull)
+                }.toString()
+            }
+            path == "/api/channel" -> {
+                val ch = InnerTube.fetchChannelProfile(q["id"] ?: "", q["name"] ?: "")
+                if (ch == null) {
+                    200 to """{"error":"Channel not found"}"""
+                } else {
+                    200 to buildJsonObject {
+                        put("id", ch.id); put("title", ch.title); put("handle", ch.handle)
+                        put("avatar", ch.avatar); put("banner", ch.banner); put("subscribers", ch.subscribers)
+                        put("description", ch.description); put("isSubscribed", ch.isSubscribed)
+                        put("videos", buildJsonArray { ch.videos.forEach { add(videoJson(it)) } })
+                        put("shorts", buildJsonArray { ch.shorts.forEach { add(videoJson(it)) } })
+                        put("playlists", buildJsonArray {
+                            ch.playlists.forEach { p ->
+                                add(buildJsonObject {
+                                    put("id", p.id); put("title", p.title); put("thumb", p.thumb); put("count", p.count)
+                                })
+                            }
+                        })
+                    }.toString()
+                }
+            }
+            path.startsWith("/api/playlist/") -> {
+                val plId = path.removePrefix("/api/playlist/").substringBefore("?")
+                val (plTitle, vids) = InnerTube.fetchYtPlaylist(plId)
+                200 to buildJsonObject {
+                    put("id", plId); put("title", plTitle)
+                    put("videos", buildJsonArray { vids.forEach { add(videoJson(it)) } })
+                    put("continuation", JsonNull)
+                }.toString()
             }
             path == "/api/subscriptions" -> {
                 val list = InnerTube.fetchVideoFeed(null, "FEsubscriptions")

@@ -1,6 +1,8 @@
 package com.retube.nativeapp
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
@@ -23,6 +25,21 @@ data class VideoQuality(val label: String, val height: Int, val fps: Int, val ur
 data class VideoPlayback(val id: String, val title: String, val author: String, val channelId: String, val views: String, val description: String, val ua: String, val qualities: List<VideoQuality>, val audioUrls: List<Pair<String, String>>)
 data class WatchDetails(val avatar: String = "", val subscribers: String = "", val published: String = "", val likes: String = "")
 data class YtComment(val author: String, val avatar: String, val text: String, val published: String, val likes: String)
+data class YtChannelPlaylist(val id: String, val title: String, val thumb: String, val count: String = "")
+data class YtChannelCard(val id: String, val title: String, val handle: String, val avatar: String, val subscribers: String, val videosCount: String = "")
+data class YtChannelProfile(
+    val id: String,
+    val title: String,
+    val handle: String,
+    val avatar: String,
+    val banner: String,
+    val subscribers: String,
+    val description: String,
+    val isSubscribed: Boolean,
+    val videos: List<YtVideo>,
+    val shorts: List<YtVideo>,
+    val playlists: List<YtChannelPlaylist>
+)
 
 object InnerTube {
     private val json = Json { ignoreUnknownKeys = true }
@@ -924,6 +941,241 @@ object InnerTube {
         }
         parseCm(root2)
         return countTxt to out.take(40)
+    }
+
+
+    private fun extractSearchChannels(el: JsonElement, out: MutableList<YtChannelCard>) {
+        when (el) {
+            is JsonArray -> el.forEach { extractSearchChannels(it, out) }
+            is JsonObject -> {
+                (el["channelRenderer"] as? JsonObject)?.let { ch ->
+                    val id = (ch["channelId"] as? JsonPrimitive)?.contentOrNull ?: return@let
+                    val title = runsText(ch["title"] as? JsonObject)
+                    if (title.isBlank()) return@let
+                    val av = bestThumb(ch["thumbnail"] as? JsonObject)
+                    val s1 = runsText(ch["subscriberCountText"] as? JsonObject)
+                    val s2 = runsText(ch["videoCountText"] as? JsonObject)
+                    val handle = if (s1.startsWith("@")) s1 else ""
+                    val subs = if (s1.startsWith("@")) s2 else s1
+                    val vidsCnt = if (s1.startsWith("@")) "" else s2
+                    out.add(YtChannelCard(id, title, handle, av, subs, vidsCnt))
+                }
+                el.values.forEach { extractSearchChannels(it, out) }
+            }
+            else -> {}
+        }
+    }
+
+    suspend fun searchVideoFeedWithChannels(query: String): Pair<List<YtVideo>, List<YtChannelCard>> {
+        ensureVisitorData()
+        val url = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
+        val body = buildJsonObject {
+            put("context", webYtCtx())
+            put("query", query)
+        }
+        val (root, _) = postJson(url, body, YTM_UA, "https://www.youtube.com", "1", "2.20241201.00.00")
+        val vids = mutableListOf<YtVideo>()
+        val chs = mutableListOf<YtChannelCard>()
+        if (root != null) {
+            extractVideos(root, vids)
+            extractSearchChannels(root, chs)
+        }
+        return vids.distinctBy { it.id } to chs.distinctBy { it.id }.take(5)
+    }
+
+    private fun extractShorts(el: JsonElement, out: MutableList<YtVideo>, fallbackAuthor: String, fallbackAvatar: String, fallbackChId: String) {
+        when (el) {
+            is JsonArray -> el.forEach { extractShorts(it, out, fallbackAuthor, fallbackAvatar, fallbackChId) }
+            is JsonObject -> {
+                (el["shortsLockupViewModel"] as? JsonObject)?.let { s ->
+                    val id = (((s["onTap"] as? JsonObject)?.get("innertubeCommand") as? JsonObject)
+                        ?.get("reelWatchEndpoint") as? JsonObject)?.get("videoId")?.let { (it as? JsonPrimitive)?.contentOrNull } ?: return@let
+                    val ov = s["overlayMetadata"] as? JsonObject
+                    val title = ((ov?.get("primaryText") as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull ?: ""
+                    if (title.isBlank()) return@let
+                    val views = ((ov?.get("secondaryText") as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull ?: ""
+                    val srcs = (s["thumbnail"] as? JsonObject)?.get("sources") as? JsonArray
+                    val thumb = ((srcs?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
+                        ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+                    out.add(YtVideo(id, title, fallbackAuthor, views, "Shorts", thumb, fallbackAvatar, fallbackChId))
+                }
+                (el["reelItemRenderer"] as? JsonObject)?.let { r ->
+                    val id = (r["videoId"] as? JsonPrimitive)?.contentOrNull ?: return@let
+                    val title = runsText(r["headline"] as? JsonObject)
+                    if (title.isBlank()) return@let
+                    val views = runsText(r["viewCountText"] as? JsonObject)
+                    val thumb = bestThumb(r["thumbnail"] as? JsonObject).ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" }
+                    out.add(YtVideo(id, title, fallbackAuthor, views, "Shorts", thumb, fallbackAvatar, fallbackChId))
+                }
+                el.values.forEach { extractShorts(it, out, fallbackAuthor, fallbackAvatar, fallbackChId) }
+            }
+            else -> {}
+        }
+    }
+
+    private fun extractChannelPlaylists(el: JsonElement, out: MutableList<YtChannelPlaylist>) {
+        when (el) {
+            is JsonArray -> el.forEach { extractChannelPlaylists(it, out) }
+            is JsonObject -> {
+                (el["gridPlaylistRenderer"] as? JsonObject)?.let { p ->
+                    val id = (p["playlistId"] as? JsonPrimitive)?.contentOrNull ?: return@let
+                    val title = runsText(p["title"] as? JsonObject)
+                    if (title.isBlank()) return@let
+                    val cnt = runsText(p["videoCountShortText"] as? JsonObject).ifBlank { runsText(p["videoCountText"] as? JsonObject) }
+                    val thumb = bestThumb(p["thumbnail"] as? JsonObject)
+                    out.add(YtChannelPlaylist(id, title, thumb, cnt))
+                }
+                (el["lockupViewModel"] as? JsonObject)?.let { lv ->
+                    val ct = (lv["contentType"] as? JsonPrimitive)?.contentOrNull ?: ""
+                    val id = (lv["contentId"] as? JsonPrimitive)?.contentOrNull ?: return@let
+                    if (ct == "LOCKUP_CONTENT_TYPE_PLAYLIST" || id.startsWith("PL") || id.startsWith("OL")) {
+                        val meta = (lv["metadata"] as? JsonObject)?.get("lockupMetadataViewModel") as? JsonObject
+                        val title = ((meta?.get("title") as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull ?: return@let
+                        val imgObj = lv["contentImage"] as? JsonObject
+                        val col = (imgObj?.get("collectionThumbnailViewModel") as? JsonObject)?.get("primaryThumbnail") as? JsonObject
+                        val tvm = (col?.get("thumbnailViewModel") as? JsonObject) ?: (imgObj?.get("thumbnailViewModel") as? JsonObject)
+                        val srcs = (tvm?.get("image") as? JsonObject)?.get("sources") as? JsonArray
+                        val thumb = ((srcs?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull ?: ""
+                        var cnt = ""
+                        val overlays = tvm?.get("overlays") as? JsonArray
+                        overlays?.forEach { ov ->
+                            val badges = ((ov as? JsonObject)?.get("thumbnailOverlayBadgeViewModel") as? JsonObject)?.get("thumbnailBadges") as? JsonArray
+                            badges?.forEach { b ->
+                                val t = (((b as? JsonObject)?.get("thumbnailBadgeViewModel") as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull
+                                if (!t.isNullOrBlank() && cnt.isBlank()) cnt = t
+                            }
+                        }
+                        out.add(YtChannelPlaylist(id, title, thumb, cnt))
+                    }
+                }
+                el.values.forEach { extractChannelPlaylists(it, out) }
+            }
+            else -> {}
+        }
+    }
+
+    suspend fun fetchChannelProfile(rawId: String, rawName: String): YtChannelProfile? {
+        ensureVisitorData()
+        var chId = rawId.trim()
+        if (chId.isBlank() && rawName.isNotBlank()) {
+            val (_, chs) = searchVideoFeedWithChannels(rawName.trim())
+            chId = chs.firstOrNull()?.id ?: ""
+        }
+        if (chId.isBlank()) return null
+
+        val browseUrl = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"
+        suspend fun browseTab(params: String?): JsonObject? {
+            val body = buildJsonObject {
+                put("context", webYtCtx())
+                put("browseId", chId)
+                if (!params.isNullOrBlank()) put("params", params)
+            }
+            return postJson(browseUrl, body, YTM_UA, "https://www.youtube.com", "1", "2.20241201.00.00").first
+        }
+
+        val (videosRoot, shortsRoot, playlistsRoot) = coroutineScope {
+            val vDef = async(Dispatchers.IO) { browseTab("EgZ2aWRlb3PyBgQKAjoA") ?: browseTab(null) }
+            val sDef = async(Dispatchers.IO) { browseTab("EgZzaG9ydHPyBgUKA5oBAA==") }
+            val pDef = async(Dispatchers.IO) { browseTab("EglwbGF5bGlzdHPyBgQKAkIA") }
+            Triple(vDef.await(), sDef.await(), pDef.await())
+        }
+        val mainRoot = videosRoot ?: shortsRoot ?: playlistsRoot ?: return null
+
+        val meta = (mainRoot["metadata"] as? JsonObject)?.get("channelMetadataRenderer") as? JsonObject
+        var title = (meta?.get("title") as? JsonPrimitive)?.contentOrNull ?: rawName.ifBlank { "Channel" }
+        val desc = (meta?.get("description") as? JsonPrimitive)?.contentOrNull ?: ""
+        var avatar = bestThumb(meta?.get("avatar") as? JsonObject)
+        var banner = ""
+        var handle = ""
+        var subs = ""
+        var isSub = false
+
+        fun parseHeader(el: JsonElement?) {
+            when (el) {
+                is JsonArray -> el.forEach { parseHeader(it) }
+                is JsonObject -> {
+                    (el["c4TabbedHeaderRenderer"] as? JsonObject)?.let { h ->
+                        if (title == "Channel") (h["title"] as? JsonPrimitive)?.contentOrNull?.let { if (it.isNotBlank()) title = it }
+                        if (avatar.isBlank()) avatar = bestThumb(h["avatar"] as? JsonObject)
+                        if (banner.isBlank()) banner = bestThumb(h["banner"] as? JsonObject)
+                        if (handle.isBlank()) handle = runsText(h["channelHandleText"] as? JsonObject)
+                        if (subs.isBlank()) subs = runsText(h["subscriberCountText"] as? JsonObject)
+                    }
+                    (el["pageHeaderRenderer"] as? JsonObject)?.let { phr ->
+                        val pt = (phr["pageTitle"] as? JsonPrimitive)?.contentOrNull
+                        if (!pt.isNullOrBlank() && title == "Channel") title = pt
+                        val vm = (phr["content"] as? JsonObject)?.get("pageHeaderViewModel") as? JsonObject
+                        if (banner.isBlank()) {
+                            val srcs = (((vm?.get("banner") as? JsonObject)?.get("imageBannerViewModel") as? JsonObject)
+                                ?.get("image") as? JsonObject)?.get("sources") as? JsonArray
+                            banner = ((srcs?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull ?: ""
+                        }
+                        if (avatar.isBlank()) {
+                            val srcs = ((((vm?.get("image") as? JsonObject)?.get("decoratedAvatarViewModel") as? JsonObject)
+                                ?.get("avatar") as? JsonObject)?.get("avatarViewModel") as? JsonObject)
+                                ?.get("image")?.let { (it as? JsonObject)?.get("sources") as? JsonArray }
+                            avatar = ((srcs?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull ?: ""
+                        }
+                        val rows = ((vm?.get("metadata") as? JsonObject)?.get("contentMetadataViewModel") as? JsonObject)?.get("metadataRows") as? JsonArray
+                        rows?.forEach { row ->
+                            val parts = (row as? JsonObject)?.get("metadataParts") as? JsonArray
+                            parts?.forEach { part ->
+                                val txt = (((part as? JsonObject)?.get("text") as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull ?: ""
+                                if (txt.startsWith("@") && handle.isBlank()) handle = txt
+                                else if ((txt.contains("subscriber", true) || txt.contains("подпис", true)) && subs.isBlank()) subs = txt
+                            }
+                        }
+                    }
+                    (el["subscribeButtonRenderer"] as? JsonObject)?.let { sb ->
+                        if ((sb["subscribed"] as? JsonPrimitive)?.booleanOrNull == true) isSub = true
+                    }
+                    (el["subscribeButtonViewModel"] as? JsonObject)?.let { sb ->
+                        val sc = sb["subscribeButtonContent"] as? JsonObject
+                        if ((sc?.get("subscribed") as? JsonPrimitive)?.booleanOrNull == true) isSub = true
+                    }
+                    el.values.forEach { parseHeader(it) }
+                }
+                else -> {}
+            }
+        }
+        parseHeader(mainRoot["header"])
+
+        val rawVideos = mutableListOf<YtVideo>()
+        if (videosRoot != null) extractVideos(videosRoot, rawVideos)
+        val videos = rawVideos.distinctBy { it.id }.map { v ->
+            v.copy(
+                author = if (v.author.isBlank() || v.author == "YouTube") title else v.author,
+                avatar = v.avatar.ifBlank { avatar },
+                channelId = v.channelId.ifBlank { chId }
+            )
+        }
+        val rawShorts = mutableListOf<YtVideo>()
+        if (shortsRoot != null) extractShorts(shortsRoot, rawShorts, title, avatar, chId)
+        val shorts = rawShorts.distinctBy { it.id }
+
+        val rawPlaylists = mutableListOf<YtChannelPlaylist>()
+        if (playlistsRoot != null) extractChannelPlaylists(playlistsRoot, rawPlaylists)
+        val playlists = rawPlaylists.distinctBy { it.id }
+
+        return YtChannelProfile(chId, title, handle, avatar, banner, subs, desc, isSub, videos, shorts, playlists)
+    }
+
+    suspend fun fetchYtPlaylist(playlistId: String): Pair<String, List<YtVideo>> {
+        ensureVisitorData()
+        val bid = if (playlistId.startsWith("VL")) playlistId else "VL$playlistId"
+        val url = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"
+        val body = buildJsonObject {
+            put("context", webYtCtx())
+            put("browseId", bid)
+        }
+        val (root, _) = postJson(url, body, YTM_UA, "https://www.youtube.com", "1", "2.20241201.00.00")
+        if (root == null) return "Playlist" to emptyList()
+        val title = (((root["metadata"] as? JsonObject)?.get("playlistMetadataRenderer") as? JsonObject)?.get("title") as? JsonPrimitive)?.contentOrNull
+            ?: runsText((((root["header"] as? JsonObject)?.get("playlistHeaderRenderer") as? JsonObject)?.get("title") as? JsonObject))
+            .ifBlank { "Playlist" }
+        val vids = mutableListOf<YtVideo>()
+        extractVideos(root, vids)
+        return title to vids.distinctBy { it.id }
     }
 
 }
