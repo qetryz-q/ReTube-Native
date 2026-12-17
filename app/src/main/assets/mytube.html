@@ -2327,17 +2327,22 @@
 .mt-skel-line{height:12px;margin:10px 10px 0;border-radius:6px;background:linear-gradient(90deg,rgba(128,128,128,.14) 25%,rgba(128,128,128,.28) 50%,rgba(128,128,128,.14) 75%);background-size:200% 100%;animation:mtShimmer 1.2s infinite}
 *{-webkit-tap-highlight-color:transparent} body{overscroll-behavior-y:contain}
 
+  body.sys-pip { background: #000000 !important; overflow: hidden !important; }
   body.sys-pip #watch-page,
   body.sys-pip #watch-page.minimized {
-    position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
-    margin: 0 !important; padding: 0 !important; border-radius: 0 !important; z-index: 99999 !important;
+    display: block !important; position: fixed !important; inset: 0 !important;
+    width: 100vw !important; height: 100vh !important;
+    margin: 0 !important; padding: 0 !important; border-radius: 0 !important;
+    border: none !important; box-shadow: none !important;
+    background: #000000 !important; z-index: 99999 !important;
   }
   body.sys-pip .watch-body, body.sys-pip .watch-side-col, body.sys-pip .p-overlay,
   body.sys-pip .mini-overlay, body.sys-pip .settings-sheet, body.sys-pip header, body.sys-pip .nav-bar {
     display: none !important;
   }
   body.sys-pip .watch-main-col, body.sys-pip .player-wrap, body.sys-pip #video {
-    width: 100vw !important; height: 100vh !important; max-height: 100vh !important; aspect-ratio: auto !important;
+    width: 100vw !important; height: 100vh !important; max-height: 100vh !important;
+    aspect-ratio: auto !important; background: #000000 !important; object-fit: contain !important;
   }
 
 

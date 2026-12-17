@@ -5354,11 +5354,54 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
   body.rt-perf-mode *, body.rt-perf-mode *::before, body.rt-perf-mode *::after { transition: none !important; animation: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
 
-  body.sys-pip > *:not(#mytubePane):not(#mytubeFrame) { display: none !important; }
-  body.sys-pip #mytubePane, body.sys-pip #mytubeFrame {
-    display: block !important; position: fixed !important; inset: 0 !important;
-    width: 100vw !important; height: 100vh !important; z-index: 99999 !important;
-    border: none !important; border-radius: 0 !important; margin: 0 !important;
+  body.sys-pip {
+    background: #000000 !important;
+    overflow: hidden !important;
+  }
+  body.sys-pip #mobileTopBar,
+  body.sys-pip #mobileBottomNav,
+  body.sys-pip #mobileMiniPlayer,
+  body.sys-pip #mobileLibBar,
+  body.sys-pip .layout-table,
+  body.sys-pip .top-bar,
+  body.sys-pip .nav-bar,
+  body.sys-pip .modal-overlay {
+    display: none !important;
+  }
+  body.sys-pip #videoAppPane,
+  body.sys-pip #videoAppPane.pip-floating {
+    display: block !important;
+    position: fixed !important;
+    inset: 0 !important;
+    left: 0 !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: none !important;
+    max-height: none !important;
+    z-index: 999999 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #000000 !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  body.sys-pip #mytubeFrame {
+    display: block !important;
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    z-index: 999999 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #000000 !important;
   }
 
 
