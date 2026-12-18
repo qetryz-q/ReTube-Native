@@ -6655,6 +6655,29 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
       pullState();
       if (_st.playing || wasPlaying) bus.dispatchEvent(new Event('timeupdate'));
     }, 250);
+    window.__rtNativeTrackChanged = (newIdx, vid) => {
+      if (newIdx === window._rtLastNativeQueueIdx) return;
+      if (newIdx < 0 || !currentTracks || !currentTracks[newIdx]) return;
+      window._rtLastNativeQueueIdx = newIdx;
+      currentIndex = newIdx;
+      const t = currentTracks[newIdx];
+      const art = (t.artists && t.artists.length) ? t.artists.map(a => a.name).join(', ') : 'Unknown';
+      const th = bestThumb(t.thumbnails);
+      if (th) {
+        const nc = document.getElementById('npCover'); if (nc) nc.src = th;
+        const mc = document.getElementById('miniCover'); if (mc) mc.src = th;
+        if (typeof extractDynamicArtColor === 'function') extractDynamicArtColor(th);
+      }
+      const nt = document.getElementById('npTitle'); if (nt) nt.textContent = t.title || '';
+      const na = document.getElementById('npArtist'); if (na) na.textContent = art;
+      const mt = document.getElementById('miniTitle'); if (mt) mt.textContent = t.title || '';
+      const ms = document.getElementById('miniSub'); if (ms) ms.textContent = art;
+      if (typeof renderQueuePanel === 'function') renderQueuePanel();
+      if (typeof loadTrackLyrics === 'function') loadTrackLyrics(t);
+      if (typeof updateModalLikeBtn === 'function') updateModalLikeBtn(t.videoId);
+      if (typeof prefetchNextInQueue === 'function') prefetchNextInQueue();
+      try { if (typeof syncLiveBeacon === 'function') syncLiveBeacon(); } catch(e) {}
+    };
     window.__rtNativeAudioEvent = (ev) => {
       pullState();
       if (ev === 'next') { try { if (typeof nextTrack === 'function') nextTrack(); } catch(e) {} return; }
@@ -6749,6 +6772,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
   }
 
   function toggleNormalizer() {
+    setTimeout(() => { try { if (_useNativeMedia3 && window.AndroidBridge && window.AndroidBridge.nativeSetNormalizer) window.AndroidBridge.nativeSetNormalizer(!!isNormalizerOn); } catch(e) {} }, 0);
     initWebAudio();
     if (!audioCtx || !analyser || !compressor) return;
     isNormEnabled = !isNormEnabled;
@@ -9914,6 +9938,23 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     }
     audio.pause();
     window._rtPendingTrackMeta = { title: track.title || 'ReTube Music', artist: artist || 'ReTube', thumb: thumb || '' };
+    if (_useNativeMedia3 && window.AndroidBridge && typeof window.AndroidBridge.nativeSetQueue === 'function') {
+      try {
+        const qItems = currentTracks.map(t => ({
+          id: t.videoId || '',
+          url: window.location.origin + '/api/stream/' + (t.videoId || ''),
+          title: t.title || 'ReTube Music',
+          artist: (t.artists && t.artists.length) ? t.artists.map(a => a.name).join(', ') : 'ReTube',
+          thumb: bestThumb(t.thumbnails) || ''
+        }));
+        window._rtLastNativeQueueIdx = idx;
+        window.AndroidBridge.nativeSetQueue(JSON.stringify(qItems), idx);
+      } catch (e) {}
+      audio.src = '/api/stream/' + track.videoId;
+      prefetchNextInQueue();
+      document.getElementById('npArtist').textContent = artist;
+      return;
+    }
     audio.src = '/api/stream/' + track.videoId;
     audio.load();
     prefetchNextInQueue();

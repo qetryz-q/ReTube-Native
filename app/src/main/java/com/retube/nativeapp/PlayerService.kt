@@ -3,6 +3,7 @@ package com.retube.nativeapp
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -10,7 +11,6 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -18,16 +18,19 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import org.json.JSONArray
 
 @OptIn(UnstableApi::class)
 class PlayerService : MediaSessionService() {
     companion object {
         @Volatile var instance: PlayerService? = null
         @Volatile var onEvent: ((String) -> Unit)? = null
+        @Volatile var onTrackChanged: ((Int, String) -> Unit)? = null
         @Volatile var snapPlaying: Boolean = false
         @Volatile var snapPaused: Boolean = true
         @Volatile var snapEnded: Boolean = false
@@ -35,7 +38,12 @@ class PlayerService : MediaSessionService() {
         @Volatile var snapDurSec: Double = 0.0
         @Volatile var snapVolume: Float = 1.0f
         @Volatile var snapLoop: Boolean = false
+        @Volatile var snapShuffle: Boolean = false
+        @Volatile var snapIndex: Int = -1
+        @Volatile var snapMediaId: String = ""
         @Volatile var snapSrc: String = ""
+        @Volatile var snapNormEnabled: Boolean = false
+        @Volatile var snapSkipSilence: Boolean = false
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val pendingActions = mutableListOf<(PlayerService) -> Unit>()
@@ -48,7 +56,10 @@ class PlayerService : MediaSessionService() {
                 } else {
                     pendingActions.add(action)
                     try {
-                        ContextCompat.startForegroundService(ctx.applicationContext, Intent(ctx.applicationContext, PlayerService::class.java))
+                        ContextCompat.startForegroundService(
+                            ctx.applicationContext,
+                            Intent(ctx.applicationContext, PlayerService::class.java)
+                        )
                     } catch (e: Exception) {
                         LocalBridgeServer.log("PlayerService start err: ${e.message}")
                     }
@@ -57,12 +68,14 @@ class PlayerService : MediaSessionService() {
         }
 
         fun stateJson(): String {
-            return """{"playing":$snapPlaying,"paused":$snapPaused,"ended":$snapEnded,"currentTime":$snapPosSec,"duration":$snapDurSec,"volume":$snapVolume,"loop":$snapLoop}"""
+            val mid = snapMediaId.replace("\"", "")
+            return """{"playing":$snapPlaying,"paused":$snapPaused,"ended":$snapEnded,"currentTime":$snapPosSec,"duration":$snapDurSec,"volume":$snapVolume,"loop":$snapLoop,"shuffle":$snapShuffle,"index":$snapIndex,"videoId":"$mid","norm":$snapNormEnabled,"skipSilence":$snapSkipSilence}"""
         }
     }
 
     private var mediaSession: MediaSession? = null
     private var exo: ExoPlayer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     private val tickRunnable = object : Runnable {
         override fun run() {
             syncSnapshot()
@@ -81,6 +94,9 @@ class PlayerService : MediaSessionService() {
         snapDurSec = if (dur != C.TIME_UNSET && dur > 0L) dur / 1000.0 else 0.0
         snapVolume = p.volume
         snapLoop = p.repeatMode == Player.REPEAT_MODE_ONE
+        snapShuffle = p.shuffleModeEnabled
+        snapIndex = p.currentMediaItemIndex
+        snapMediaId = p.currentMediaItem?.mediaId ?: ""
     }
 
     private fun emit(ev: String) {
@@ -88,26 +104,68 @@ class PlayerService : MediaSessionService() {
         onEvent?.invoke(ev)
     }
 
+    private fun applyLoudness() {
+        val p = exo ?: return
+        try {
+            if (loudnessEnhancer == null && p.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
+                loudnessEnhancer = LoudnessEnhancer(p.audioSessionId)
+            }
+            loudnessEnhancer?.apply {
+                setTargetGain(if (snapNormEnabled) 320 else 0)
+                enabled = snapNormEnabled
+            }
+        } catch (e: Exception) {
+            LocalBridgeServer.log("LoudnessEnhancer err: ${e.message}")
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val okFactory = OkHttpDataSource.Factory(ReTubeApp.http)
-            .setUserAgent("ReTube-Native-Media3/1.0")
+            .setUserAgent("ReTube-Native-Media3/2.0")
         val cacheFactory = CacheDataSource.Factory()
             .setCache(ReTubeApp.mediaCache)
             .setUpstreamDataSourceFactory(okFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
+            .build()
         val audioAttrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
+
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+            .setLoadControl(loadControl)
             .setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
+        player.skipSilenceEnabled = snapSkipSilence
+
         player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                try { loudnessEnhancer?.release() } catch (_: Exception) {}
+                loudnessEnhancer = null
+                applyLoudness()
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                syncSnapshot()
+                if (mediaItem != null) {
+                    val idx = player.currentMediaItemIndex
+                    onTrackChanged?.invoke(idx, mediaItem.mediaId)
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                    ) {
+                        emit("loadedmetadata")
+                    }
+                }
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 syncSnapshot()
                 mainHandler.removeCallbacks(tickRunnable)
@@ -129,6 +187,7 @@ class PlayerService : MediaSessionService() {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> emit("waiting")
                     Player.STATE_READY -> {
+                        applyLoudness()
                         emit("loadedmetadata")
                         emit("canplay")
                     }
@@ -150,35 +209,15 @@ class PlayerService : MediaSessionService() {
 
             override fun onPlayerError(error: PlaybackException) {
                 LocalBridgeServer.log("Media3 error: ${error.errorCodeName} ${error.message}")
-                emit("error")
-            }
-        })
-
-        val forwarding = object : ForwardingPlayer(player) {
-            override fun getAvailableCommands(): Player.Commands {
-                return super.getAvailableCommands().buildUpon()
-                    .add(Player.COMMAND_SEEK_TO_NEXT)
-                    .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                    .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                    .build()
-            }
-
-            override fun isCommandAvailable(command: Int): Boolean {
-                return when (command) {
-                    Player.COMMAND_SEEK_TO_NEXT,
-                    Player.COMMAND_SEEK_TO_PREVIOUS,
-                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> true
-                    else -> super.isCommandAvailable(command)
+                if (player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                    player.prepare()
+                    player.play()
+                } else {
+                    emit("error")
                 }
             }
-
-            override fun seekToNext() { emit("next") }
-            override fun seekToNextMediaItem() { emit("next") }
-            override fun seekToPrevious() { emit("prev") }
-            override fun seekToPreviousMediaItem() { emit("prev") }
-        }
+        })
 
         val launchPi = PendingIntent.getActivity(
             this, 0,
@@ -189,7 +228,7 @@ class PlayerService : MediaSessionService() {
         )
 
         exo = player
-        mediaSession = MediaSession.Builder(this, forwarding)
+        mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(launchPi)
             .build()
         instance = this
@@ -199,25 +238,89 @@ class PlayerService : MediaSessionService() {
         queued.forEach { it(this) }
     }
 
-    fun playUrl(url: String, title: String, artist: String, artworkUrl: String) {
-        val p = exo ?: return
-        snapSrc = url
+    private fun buildMediaItem(id: String, url: String, title: String, artist: String, artworkUrl: String): MediaItem {
         val metaB = MediaMetadata.Builder()
             .setTitle(title.ifBlank { "ReTube Music" })
             .setArtist(artist.ifBlank { "ReTube" })
         if (artworkUrl.startsWith("http://") || artworkUrl.startsWith("https://")) {
             metaB.setArtworkUri(Uri.parse(artworkUrl))
         }
-        val item = MediaItem.Builder()
+        return MediaItem.Builder()
+            .setMediaId(id)
             .setUri(Uri.parse(url))
             .setMediaMetadata(metaB.build())
             .build()
-        p.setMediaItem(item)
+    }
+
+    fun setQueueAndPlay(itemsJson: String, startIndex: Int) {
+        val p = exo ?: return
+        try {
+            val arr = JSONArray(itemsJson)
+            if (arr.length() == 0) return
+            val items = ArrayList<MediaItem>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val id = o.optString("id", "")
+                val url = o.optString("url", "")
+                if (url.isBlank()) continue
+                items.add(
+                    buildMediaItem(
+                        id, url,
+                        o.optString("title", "ReTube Music"),
+                        o.optString("artist", "ReTube"),
+                        o.optString("thumb", "")
+                    )
+                )
+            }
+            if (items.isEmpty()) return
+            val safeIdx = startIndex.coerceIn(0, items.lastIndex)
+            p.setMediaItems(items, safeIdx, 0L)
+            p.prepare()
+            p.playWhenReady = true
+            p.play()
+            syncSnapshot()
+            emit("loadstart")
+        } catch (e: Exception) {
+            LocalBridgeServer.log("setQueueAndPlay err: ${e.message}")
+        }
+    }
+
+    fun playUrl(url: String, title: String, artist: String, artworkUrl: String) {
+        val p = exo ?: return
+        snapSrc = url
+        val id = url.substringAfterLast("/").substringBefore("?")
+        p.setMediaItem(buildMediaItem(id, url, title, artist, artworkUrl))
         p.prepare()
         p.playWhenReady = true
         p.play()
         syncSnapshot()
         emit("loadstart")
+    }
+
+    fun skipNext() {
+        val p = exo ?: return
+        if (p.hasNextMediaItem()) {
+            p.seekToNextMediaItem()
+            p.prepare()
+            p.play()
+        } else if (p.mediaItemCount > 0) {
+            p.seekTo(0, 0L)
+            p.prepare()
+            p.play()
+        }
+        syncSnapshot()
+    }
+
+    fun skipPrev() {
+        val p = exo ?: return
+        if (p.currentPosition > 4000L) {
+            p.seekTo(0L)
+        } else if (p.hasPreviousMediaItem()) {
+            p.seekToPreviousMediaItem()
+            p.prepare()
+            p.play()
+        }
+        syncSnapshot()
     }
 
     fun pausePlayback() {
@@ -258,6 +361,21 @@ class PlayerService : MediaSessionService() {
         snapLoop = loop
     }
 
+    fun setShuffle(enabled: Boolean) {
+        exo?.shuffleModeEnabled = enabled
+        snapShuffle = enabled
+    }
+
+    fun setNormalizer(enabled: Boolean) {
+        snapNormEnabled = enabled
+        applyLoudness()
+    }
+
+    fun setSkipSilence(enabled: Boolean) {
+        snapSkipSilence = enabled
+        exo?.skipSilenceEnabled = enabled
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -267,6 +385,8 @@ class PlayerService : MediaSessionService() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(tickRunnable)
+        try { loudnessEnhancer?.release() } catch (_: Exception) {}
+        loudnessEnhancer = null
         instance = null
         mediaSession?.release()
         mediaSession = null

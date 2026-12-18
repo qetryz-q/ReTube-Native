@@ -158,6 +158,51 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun nativeSetQueue(itemsJson: String, startIndex: Int) {
+            PlayerService.onEvent = { ev ->
+                runOnUiThread {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript("window.__rtNativeAudioEvent && window.__rtNativeAudioEvent('$ev');", null)
+                    }
+                }
+            }
+            PlayerService.onTrackChanged = { idx, vid ->
+                val safeVid = vid.replace("'", "")
+                runOnUiThread {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript("window.__rtNativeTrackChanged && window.__rtNativeTrackChanged($idx,'$safeVid');", null)
+                    }
+                }
+            }
+            PlayerService.ensureAndRun(applicationContext) { it.setQueueAndPlay(itemsJson, startIndex) }
+        }
+
+        @JavascriptInterface
+        fun nativeNext() {
+            PlayerService.ensureAndRun(applicationContext) { it.skipNext() }
+        }
+
+        @JavascriptInterface
+        fun nativePrev() {
+            PlayerService.ensureAndRun(applicationContext) { it.skipPrev() }
+        }
+
+        @JavascriptInterface
+        fun nativeSetShuffle(enabled: Boolean) {
+            PlayerService.ensureAndRun(applicationContext) { it.setShuffle(enabled) }
+        }
+
+        @JavascriptInterface
+        fun nativeSetNormalizer(enabled: Boolean) {
+            PlayerService.ensureAndRun(applicationContext) { it.setNormalizer(enabled) }
+        }
+
+        @JavascriptInterface
+        fun nativeSetSkipSilence(enabled: Boolean) {
+            PlayerService.ensureAndRun(applicationContext) { it.setSkipSilence(enabled) }
+        }
+
+        @JavascriptInterface
         fun nativeAudioState(): String = PlayerService.stateJson()
 
         @JavascriptInterface
