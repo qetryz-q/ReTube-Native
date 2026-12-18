@@ -5999,6 +5999,410 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
   color: #FFFFFF !important;
 }
 
+
+/* ==========================================================================
+   METROLIST MATERIAL 3 / MATERIAL YOU MINI-PLAYER & FULL-SCREEN PLAYER SHEET
+   ========================================================================== */
+body.theme-myou #miniPlayerBar {
+  position: fixed !important;
+  left: 8px !important;
+  right: 8px !important;
+  bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important;
+  height: 62px !important;
+  padding: 6px 10px 8px 10px !important;
+  border-radius: 16px !important;
+  background: color-mix(in srgb, var(--myou-surf2, #25202A) 92%, var(--myou-acc, #D0BCFF) 8%) !important;
+  border: 1px solid rgba(255,255,255,0.08) !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.38) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  overflow: hidden !important;
+  z-index: 950 !important;
+}
+body.theme-myou #miniPlayerBar .mini-left {
+  gap: 10px !important;
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+body.theme-myou #miniPlayerBar .mini-cover-box,
+body.theme-myou #miniPlayerBar #miniCover {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 10px !important;
+  border: none !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.32) !important;
+}
+body.theme-myou #miniPlayerBar .mini-lcd {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  font-family: 'Roboto', system-ui, -apple-system, sans-serif !important;
+}
+body.theme-myou #miniPlayerBar #miniTitle {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: var(--myou-ink, #F3EDF7) !important;
+  letter-spacing: 0 !important;
+}
+body.theme-myou #miniPlayerBar #miniSub {
+  font-size: 11.5px !important;
+  color: var(--myou-muted, #CAC4D0) !important;
+  opacity: 0.85 !important;
+}
+body.theme-myou #miniPlayerBar #miniPlayBtn {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 12px !important;
+  background: var(--myou-acc, #D0BCFF) !important;
+  color: var(--myou-acc-ink, #381E72) !important;
+  border: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: none !important;
+}
+body.theme-myou #miniPlayerBar .ml-mini-next {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--myou-ink, #F3EDF7) !important;
+  border: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: none !important;
+}
+#miniProgressBar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(255,255,255,0.14);
+  border-radius: 99px;
+  overflow: hidden;
+  pointer-events: none;
+}
+#miniProgressFill {
+  height: 100%;
+  width: 0%;
+  background: var(--myou-acc, #D0BCFF);
+  border-radius: 99px;
+  transition: width 0.22s linear;
+}
+
+body.theme-myou #fullPlayerOverlay {
+  position: fixed !important;
+  inset: 0 !important;
+  padding: 0 !important;
+  background: rgba(0,0,0,0.55) !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.28s ease !important;
+  z-index: 1200 !important;
+}
+body.theme-myou #fullPlayerOverlay.open {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+body.theme-myou #fullPlayerOverlay #mlPlayerSheet {
+  position: relative !important;
+  width: 100vw !important;
+  max-width: 520px !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  border-radius: 0 !important;
+  border: none !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--myou-bg, #141218) 84%, var(--myou-acc, #D0BCFF) 16%) 0%, var(--myou-bg, #141218) 62%, #0D0B10 100%) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  transform: translateY(100%) !important;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  box-shadow: none !important;
+  padding-top: env(safe-area-inset-top, 10px) !important;
+  padding-bottom: env(safe-area-inset-bottom, 12px) !important;
+}
+body.theme-myou #fullPlayerOverlay.open #mlPlayerSheet {
+  transform: translateY(0) !important;
+}
+#mlAmbientBg {
+  position: absolute;
+  inset: -48px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(58px) saturate(1.55) brightness(0.42);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: background-image 0.5s ease, opacity 0.5s ease;
+}
+.ml-drag-handle {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 2px 0;
+}
+.ml-drag-handle span {
+  width: 38px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255,255,255,0.28);
+}
+body.theme-myou #fullPlayerOverlay .win-titlebar {
+  position: relative !important;
+  z-index: 2 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 4px 16px 8px 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+body.theme-myou #fullPlayerOverlay .ml-top-label {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 1.4px !important;
+  color: rgba(255,255,255,0.68) !important;
+  text-transform: uppercase !important;
+}
+body.theme-myou #fullPlayerOverlay .ml-top-ico {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 50% !important;
+  background: rgba(255,255,255,0.08) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+body.theme-myou #fullPlayerOverlay .win-body {
+  position: relative !important;
+  z-index: 2 !important;
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  padding: 4px 22px 14px 22px !important;
+  background: transparent !important;
+  overflow-y: auto !important;
+  gap: 10px !important;
+}
+body.theme-myou #fullPlayerOverlay .win-tabs {
+  order: 99 !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 6px !important;
+  background: rgba(255,255,255,0.08) !important;
+  padding: 4px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255,255,255,0.08) !important;
+  margin-top: 6px !important;
+}
+body.theme-myou #fullPlayerOverlay .win-tabs .btn-classic {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 999px !important;
+  color: rgba(255,255,255,0.72) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 8px 4px !important;
+  box-shadow: none !important;
+}
+body.theme-myou #fullPlayerOverlay .win-tabs .btn-classic.tab-sel {
+  background: var(--myou-acc, #D0BCFF) !important;
+  color: var(--myou-acc-ink, #381E72) !important;
+}
+body.theme-myou #fullPlayerOverlay #pview-cover {
+  width: min(82vw, 326px) !important;
+  height: min(82vw, 326px) !important;
+  margin: 4px auto 2px auto !important;
+  border-radius: 20px !important;
+  border: none !important;
+  background: rgba(0,0,0,0.28) !important;
+  box-shadow: 0 22px 48px rgba(0,0,0,0.52) !important;
+  overflow: hidden !important;
+  transform: scale(0.94);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+body.theme-myou #fullPlayerOverlay.is-playing #pview-cover {
+  transform: scale(1) !important;
+}
+body.theme-myou #fullPlayerOverlay #npCover {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 20px !important;
+}
+body.theme-myou #fullPlayerOverlay #pview-lyrics,
+body.theme-myou #fullPlayerOverlay #pview-queue {
+  flex: 1 !important;
+  min-height: 240px !important;
+  max-height: 44dvh !important;
+  border-radius: 18px !important;
+  background: rgba(0,0,0,0.28) !important;
+  border: 1px solid rgba(255,255,255,0.08) !important;
+  padding: 16px !important;
+  color: rgba(255,255,255,0.9) !important;
+}
+body.theme-myou #fullPlayerOverlay #pview-lyrics .lyric-line {
+  font-size: 18px !important;
+  line-height: 1.5 !important;
+  padding: 6px 4px !important;
+  color: rgba(255,255,255,0.46) !important;
+  transition: color 0.2s, transform 0.2s !important;
+}
+body.theme-myou #fullPlayerOverlay #pview-lyrics .lyric-line.active {
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  transform: scale(1.03) !important;
+  background: transparent !important;
+}
+body.theme-myou #fullPlayerOverlay .full-lcd {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 2px 0 !important;
+  text-align: left !important;
+  font-family: 'Roboto', system-ui, -apple-system, sans-serif !important;
+}
+body.theme-myou #fullPlayerOverlay #lcdStatus,
+body.theme-myou #fullPlayerOverlay #eqBars {
+  display: none !important;
+}
+body.theme-myou #fullPlayerOverlay #npTitle {
+  font-size: 21px !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.2px !important;
+}
+body.theme-myou #fullPlayerOverlay #npArtist {
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  color: rgba(255,255,255,0.72) !important;
+  margin-top: 3px !important;
+}
+body.theme-myou #fullPlayerOverlay #seekBar {
+  height: 6px !important;
+  border-radius: 99px !important;
+  background: rgba(255,255,255,0.22) !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  margin: 4px 0 2px 0 !important;
+}
+body.theme-myou #fullPlayerOverlay #seekFill {
+  position: relative !important;
+  height: 100% !important;
+  border-radius: 99px !important;
+  background: var(--myou-acc, #D0BCFF) !important;
+}
+body.theme-myou #fullPlayerOverlay #seekFill::after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+}
+body.theme-myou #fullPlayerOverlay .time-row {
+  font-size: 11.5px !important;
+  font-variant-numeric: tabular-nums !important;
+  color: rgba(255,255,255,0.68) !important;
+  margin-top: 4px !important;
+}
+body.theme-myou #fullPlayerOverlay .main-transport {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 6px 4px !important;
+  gap: 8px !important;
+}
+body.theme-myou #fullPlayerOverlay .ml-side-btn,
+body.theme-myou #fullPlayerOverlay .ml-skip-btn {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: rgba(255,255,255,0.88) !important;
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 50% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+body.theme-myou #fullPlayerOverlay .ml-side-btn.active-toggle {
+  color: var(--myou-acc, #D0BCFF) !important;
+  background: rgba(255,255,255,0.12) !important;
+}
+body.theme-myou #fullPlayerOverlay #mainPlayBtn {
+  width: 68px !important;
+  height: 68px !important;
+  padding: 0 !important;
+  border-radius: 34px !important;
+  background: var(--myou-acc, #D0BCFF) !important;
+  color: var(--myou-acc-ink, #381E72) !important;
+  border: none !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.35) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: border-radius 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease !important;
+}
+body.theme-myou #fullPlayerOverlay.is-playing #mainPlayBtn {
+  border-radius: 22px !important;
+}
+body.theme-myou #fullPlayerOverlay #mainPlayBtn:active {
+  transform: scale(0.93) !important;
+}
+body.theme-myou #fullPlayerOverlay .sub-actions-row {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+body.theme-myou #fullPlayerOverlay .sub-actions-row > div:first-child {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  gap: 8px !important;
+  padding-bottom: 2px !important;
+  scrollbar-width: none !important;
+}
+body.theme-myou #fullPlayerOverlay .sub-actions-row > div:first-child::-webkit-scrollbar { display: none; }
+body.theme-myou #fullPlayerOverlay .sub-actions-row .btn-classic {
+  flex-shrink: 0 !important;
+  border-radius: 999px !important;
+  background: rgba(255,255,255,0.11) !important;
+  border: 1px solid rgba(255,255,255,0.1) !important;
+  color: #FFFFFF !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  padding: 7px 14px !important;
+  box-shadow: none !important;
+}
+body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
+  display: none !important;
+}
+
 </style>
 </head>
 <body>
@@ -6067,11 +6471,11 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
       <div class="mini-sub" id="miniSub">Tap to open player window</div>
     </div>
   </div>
-  <div style="display:flex; gap:4px; align-items:center;">
-    <img class="roblox-deco" referrerpolicy="no-referrer" src="https://static.wikia.nocookie.net/roblox/images/6/62/TixROBLOX.png/revision/latest?cb=20261122085320" style="width:18px;height:18px;object-fit:contain;" onerror="this.style.display='none'" alt=""><button class="btn-deck" id="miniPlayBtn" onclick="togglePlay()">&#9654;</button>
-    <button class="btn-deck" onclick="nextTrack()">&gt;|</button>
-    <button class="btn-classic" onclick="openFullPlayer()" title="Expand Player">&#9650;</button>
+  <div class="ml-mini-actions" style="display:flex; gap:6px; align-items:center;">
+    <button class="btn-deck" id="miniPlayBtn" onclick="togglePlay()" aria-label="Play/Pause"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="btn-deck ml-mini-next" onclick="nextTrack()" aria-label="Next"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
   </div>
+  <div id="miniProgressBar"><div id="miniProgressFill"></div></div>
 </div>
 
 <nav id="mobileBottomNav">
@@ -6083,20 +6487,22 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
 </nav>
 <!-- ВСПЛЫВАЮЩЕЕ ОКНО ПЛЕЕРА -->
 <div id="fullPlayerOverlay" onclick="if(event.target===this) minimizeFullPlayer()">
-  <div class="retro-window">
+  <div class="retro-window" id="mlPlayerSheet">
+    <div id="mlAmbientBg"></div>
+    <div class="ml-drag-handle"><span></span></div>
     <div class="win-titlebar">
-      <span><img class="roblox-deco" referrerpolicy="no-referrer" src="/assets/roblox/hard_hat.png" style="width:18px;height:18px;object-fit:contain;margin-right:4px;" onerror="this.style.display='none'" alt="">&#9835; ReTube — Now Playing</span>
+      <button class="win-btn ml-top-ico" onclick="minimizeFullPlayer()" aria-label="Minimize"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button>
+      <span class="ml-top-label">NOW PLAYING</span>
       <div class="win-btns">
-        <button class="win-btn" onclick="minimizeFullPlayer()">&#9660; Min</button>
-        <button class="win-btn win-btn-close" onclick="closeAndStopPlayer()">X</button>
+        <button class="win-btn win-btn-close ml-top-ico" onclick="closeAndStopPlayer()" aria-label="Stop"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
       </div>
     </div>
     <div class="win-body">
       <div class="win-tabs">
-        <button class="btn-classic tab-sel" id="ptab-cover" onclick="switchPlayerView('cover')">[Cover Art]</button>
-        <button class="btn-classic" id="ptab-lyrics" onclick="switchPlayerView('lyrics')">[Lyrics]</button>
-        <button class="btn-classic" id="ptab-queue" onclick="switchPlayerView('queue')">[Queue]</button>
-        <button class="btn-classic" id="ptab-video" onclick="switchPlayerView('video')">[Video]</button>
+        <button class="btn-classic tab-sel" id="ptab-cover" onclick="switchPlayerView('cover')">Song</button>
+        <button class="btn-classic" id="ptab-lyrics" onclick="switchPlayerView('lyrics')">Lyrics</button>
+        <button class="btn-classic" id="ptab-queue" onclick="switchPlayerView('queue')">Queue</button>
+        <button class="btn-classic" id="ptab-video" onclick="switchPlayerView('video')">Video</button>
       </div>
 
       <div class="big-cover-frame" id="pview-cover"><img class="roblox-deco" referrerpolicy="no-referrer" src="/assets/roblox/bloxy_cola.png" style="position:absolute;right:4px;bottom:4px;width:36px;height:36px;object-fit:contain;opacity:0.88;z-index:2;" onerror="this.style.display='none'" alt="">
@@ -6123,12 +6529,12 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
       <div class="seekbar-wrap" id="seekBar"><div class="seekbar-fill" id="seekFill"></div></div>
       <div class="time-row"><span id="timeCur">00:00</span><span id="timeDur">00:00</span></div>
 
-      <div class="main-transport"><img class="roblox-deco" referrerpolicy="no-referrer" src="/assets/roblox/steelblade.png" style="width:22px;height:22px;object-fit:contain;margin-right:2px;" onerror="this.style.display='none'" alt="">
-        <button class="btn-deck" id="shuffleBtn" onclick="toggleShuffleMode()" title="Shuffle">&#8646;</button>
-        <button class="btn-deck" onclick="prevTrack()" title="Previous">|&lt;</button>
-        <button class="btn-deck btn-deck-play" id="mainPlayBtn" onclick="togglePlay()">&#9654; PLAY</button>
-        <button class="btn-deck" onclick="nextTrack()" title="Next">&gt;|</button>
-        <button class="btn-deck" id="repeatBtn" onclick="toggleRepeatMode()" title="Repeat">&#8635;</button><img class="roblox-deco" referrerpolicy="no-referrer" src="https://static.wikia.nocookie.net/roblox/images/6/62/TixROBLOX.png/revision/latest?cb=20261122085320" style="width:22px;height:22px;object-fit:contain;margin-left:2px;" onerror="this.style.display='none'" alt="">
+      <div class="main-transport">
+        <button class="btn-deck ml-side-btn" id="shuffleBtn" onclick="toggleShuffleMode()" title="Shuffle"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
+        <button class="btn-deck ml-skip-btn" onclick="prevTrack()" title="Previous"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+        <button class="btn-deck btn-deck-play" id="mainPlayBtn" onclick="togglePlay()" aria-label="Play/Pause"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+        <button class="btn-deck ml-skip-btn" onclick="nextTrack()" title="Next"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+        <button class="btn-deck ml-side-btn" id="repeatBtn" onclick="toggleRepeatMode()" title="Repeat"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       </div>
 
       <div class="sub-actions-row">
@@ -6506,6 +6912,109 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
   function cycleTheme() { themeIdx = (themeIdx + 1) % themes.length; applyTheme(); syncLiveBeacon({ theme: themeIdx }); if (typeof renderSettingsPage === 'function' && currentTab === 'settings') renderSettingsPage(); if (typeof renderAccountPage === 'function' && currentTab === 'account') renderAccountPage(); }
   applyTheme();
 
+
+  // === METROLIST PLAYER SHEET: AMBIENT ARTWORK, MINI PROGRESS & SWIPE GESTURES ===
+  (function initMetrolistPlayerUX() {
+    const amb = document.getElementById('mlAmbientBg');
+    const npCov = document.getElementById('npCover');
+    const syncAmbient = () => {
+      if (!amb || !npCov) return;
+      const src = npCov.getAttribute('src') || '';
+      if (src && !src.startsWith('data:image/svg+xml')) {
+        amb.style.backgroundImage = `url("${src.replace(/"/g, '\\"')}")`;
+        amb.style.opacity = '0.88';
+      } else {
+        amb.style.backgroundImage = 'none';
+        amb.style.opacity = '0';
+      }
+    };
+    if (npCov && typeof MutationObserver !== 'undefined') {
+      new MutationObserver(syncAmbient).observe(npCov, { attributes: true, attributeFilter: ['src'] });
+      syncAmbient();
+    }
+
+    const miniFill = document.getElementById('miniProgressFill');
+    if (typeof audio !== 'undefined' && audio && miniFill) {
+      audio.addEventListener('timeupdate', () => {
+        const d = audio.duration || 0;
+        const pct = d > 0 ? Math.max(0, Math.min(100, (audio.currentTime / d) * 100)) : 0;
+        miniFill.style.width = pct + '%';
+      });
+    }
+
+    const miniBar = document.getElementById('miniPlayerBar');
+    if (miniBar) {
+      let sx = 0, sy = 0, active = false;
+      miniBar.addEventListener('touchstart', (e) => {
+        if (!e.touches || !e.touches[0]) return;
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY; active = true;
+      }, { passive: true });
+      miniBar.addEventListener('touchend', (e) => {
+        if (!active || !e.changedTouches || !e.changedTouches[0]) return;
+        active = false;
+        const dx = e.changedTouches[0].clientX - sx;
+        const dy = e.changedTouches[0].clientY - sy;
+        if (dy < -36 && Math.abs(dy) > Math.abs(dx)) {
+          if (typeof openFullPlayer === 'function') openFullPlayer();
+        } else if (Math.abs(dx) > 54 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          if (dx < 0 && typeof nextTrack === 'function') nextTrack();
+          else if (dx > 0 && typeof prevTrack === 'function') prevTrack();
+        }
+      }, { passive: true });
+    }
+
+    const sheet = document.getElementById('mlPlayerSheet');
+    const coverWrap = document.getElementById('pview-cover');
+    if (sheet) {
+      let sy = 0, sx = 0, dragging = false, curDy = 0;
+      sheet.addEventListener('touchstart', (e) => {
+        if (!e.touches || !e.touches[0]) return;
+        const t = e.target;
+        if (t && (t.closest('#seekBar') || t.closest('#volSlider') || t.closest('.sub-actions-row'))) return;
+        const scrollEl = t && (t.closest('#pview-lyrics') || t.closest('#pview-queue'));
+        if (scrollEl && scrollEl.scrollTop > 4) return;
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY; dragging = true; curDy = 0;
+        sheet.style.transition = 'none';
+      }, { passive: true });
+      sheet.addEventListener('touchmove', (e) => {
+        if (!dragging || !e.touches || !e.touches[0]) return;
+        const dy = e.touches[0].clientY - sy;
+        const dx = e.touches[0].clientX - sx;
+        if (dy > 12 && dy > Math.abs(dx)) {
+          curDy = dy;
+          sheet.style.transform = `translateY(${Math.min(dy, 420)}px)`;
+        }
+      }, { passive: true });
+      sheet.addEventListener('touchend', (e) => {
+        if (!dragging) return;
+        dragging = false;
+        sheet.style.transition = '';
+        if (curDy > 95) {
+          sheet.style.transform = '';
+          if (typeof minimizeFullPlayer === 'function') minimizeFullPlayer();
+        } else {
+          sheet.style.transform = '';
+        }
+      }, { passive: true });
+    }
+    if (coverWrap) {
+      let cx = 0, cy = 0;
+      coverWrap.addEventListener('touchstart', (e) => {
+        if (!e.touches || !e.touches[0]) return;
+        cx = e.touches[0].clientX; cy = e.touches[0].clientY;
+      }, { passive: true });
+      coverWrap.addEventListener('touchend', (e) => {
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        const dx = e.changedTouches[0].clientX - cx;
+        const dy = e.changedTouches[0].clientY - cy;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0 && typeof nextTrack === 'function') nextTrack();
+          else if (dx > 0 && typeof prevTrack === 'function') prevTrack();
+        }
+      }, { passive: true });
+    }
+  })();
+
   function openFullPlayer() { document.getElementById('fullPlayerOverlay').classList.add('open'); }
   function minimizeFullPlayer() { document.getElementById('fullPlayerOverlay').classList.remove('open'); }
   function closeAndStopPlayer() { stopTrack(); minimizeFullPlayer(); }
@@ -6741,15 +7250,15 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
   });
   audio.addEventListener('play', () => {
     initWebAudio();
-    document.getElementById('mainPlayBtn').innerHTML = '&#10074;&#10074; PAUSE';
-    document.getElementById('miniPlayBtn').innerHTML = '&#10074;&#10074;';
+    document.getElementById('mainPlayBtn').innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+    document.getElementById('miniPlayBtn').innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
     document.getElementById('lcdStatus').textContent = 'PLAYING';
     const squiddleBuddy = document.getElementById('squiddleCompanion');
     if (squiddleBuddy) squiddleBuddy.classList.add('dancing');
   });
   audio.addEventListener('pause', () => {
-    document.getElementById('mainPlayBtn').innerHTML = '&#9654; PLAY';
-    document.getElementById('miniPlayBtn').innerHTML = '&#9654;';
+    document.getElementById('mainPlayBtn').innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    document.getElementById('miniPlayBtn').innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
     document.getElementById('lcdStatus').textContent = 'PAUSED';
     syncLiveBeacon({ now_playing: {} });
     const squiddleBuddy = document.getElementById('squiddleCompanion');
