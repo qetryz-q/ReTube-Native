@@ -6229,7 +6229,85 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
   else if (typeof mqtt === 'undefined') diagnosticLog('WARN', 'MQTT client library is not available at UI boot');
   else diagnosticLog('INFO', 'MQTT client library is available');
 
-  const audio = document.getElementById('audioPlayer');
+  const _domAudio = document.getElementById('audioPlayer');
+  const _useNativeMedia3 = !!(window.AndroidBridge && typeof window.AndroidBridge.hasNativeAudio === 'function' && window.AndroidBridge.hasNativeAudio());
+  const audio = _useNativeMedia3 ? (() => {
+    const bus = new EventTarget();
+    let _src = '';
+    let _vol = 1.0;
+    let _loop = false;
+    let _st = { playing: false, paused: true, ended: false, currentTime: 0, duration: 0 };
+    let _needsLoad = false;
+    const pullState = () => {
+      try {
+        const s = JSON.parse(window.AndroidBridge.nativeAudioState() || '{}');
+        if (s && typeof s === 'object') _st = s;
+      } catch (e) {}
+    };
+    setInterval(() => {
+      const wasPlaying = _st.playing;
+      pullState();
+      if (_st.playing || wasPlaying) bus.dispatchEvent(new Event('timeupdate'));
+    }, 250);
+    window.__rtNativeAudioEvent = (ev) => {
+      pullState();
+      if (ev === 'next') { try { if (typeof nextTrack === 'function') nextTrack(); } catch(e) {} return; }
+      if (ev === 'prev') { try { if (typeof prevTrack === 'function') prevTrack(); } catch(e) {} return; }
+      bus.dispatchEvent(new Event(ev));
+      if (ev === 'playing' || ev === 'seeked' || ev === 'loadedmetadata') bus.dispatchEvent(new Event('timeupdate'));
+    };
+    return {
+      get src() { return _src; },
+      set src(v) {
+        _src = v || '';
+        _needsLoad = true;
+        if (!_src) { try { window.AndroidBridge.nativeStop(); } catch(e) {} }
+      },
+      getAttribute(k) { return k === 'src' ? _src : null; },
+      load() { _needsLoad = true; },
+      play() {
+        try {
+          if (_needsLoad && _src) {
+            _needsLoad = false;
+            const abs = _src.startsWith('http') ? _src : (window.location.origin + _src);
+            const m = window._rtPendingTrackMeta || {};
+            window.AndroidBridge.nativePlay(abs, m.title || 'ReTube Music', m.artist || 'ReTube', m.thumb || '');
+            window.AndroidBridge.nativeSetVolume(_vol);
+            window.AndroidBridge.nativeSetLoop(_loop);
+          } else {
+            window.AndroidBridge.nativeResume();
+          }
+          _st.paused = false; _st.ended = false;
+          return Promise.resolve();
+        } catch (e) { return Promise.reject(e); }
+      },
+      pause() {
+        try { window.AndroidBridge.nativePause(); } catch(e) {}
+        _st.paused = true; _st.playing = false;
+      },
+      get paused() { return _st.paused !== false; },
+      get ended() { return !!_st.ended; },
+      get currentTime() { return Number(_st.currentTime) || 0; },
+      set currentTime(sec) {
+        const s = Math.max(0, Number(sec) || 0);
+        _st.currentTime = s;
+        try { window.AndroidBridge.nativeSeek(s); } catch(e) {}
+      },
+      get duration() { return Number(_st.duration) || 0; },
+      get volume() { return _vol; },
+      set volume(v) {
+        _vol = Math.max(0, Math.min(1, Number(v)));
+        try { window.AndroidBridge.nativeSetVolume(_vol); } catch(e) {}
+      },
+      get loop() { return _loop; },
+      set loop(b) {
+        _loop = !!b;
+        try { window.AndroidBridge.nativeSetLoop(_loop); } catch(e) {}
+      },
+      addEventListener(t, fn, opt) { bus.addEventListener(t, fn, opt); },
+      removeEventListener(t, fn, opt) { bus.removeEventListener(t, fn, opt); }
+    };
+  })() : _domAudio;
   const eqBarEls = Array.from(document.querySelectorAll('#eqBars .eq-bar'));
   let currentTracks = [], currentIndex = -1, likedIds = new Set(), cachedPlaylists = [], appStatus = {};
   let isDraggingSeek = false, isShuffle = false, isRepeat = false, isAutoRadio = false;
@@ -6362,8 +6440,8 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
     if (typeof renderSettingsPage === 'function' && currentTab === 'settings') renderSettingsPage(); if (typeof renderAccountPage === 'function' && currentTab === 'account') renderAccountPage();
   }
 
-  const themes = ['', 'theme-winamp', 'theme-xp', 'theme-squiddle', 'theme-aero', 'theme-emo', 'theme-fmetro', 'theme-roblox', 'theme-myou'];
-  const themeNames = ['Classic Blue 2007', 'Winamp Dark Matrix', 'Windows XP Luna', 'Squiddlechum (Homestuck)', 'Frutiger Aero Glass', 'Y2K Scene / Emo 2007', 'Frutiger Metro 2010', 'Retro Roblox 2008', 'Material You (Monet)'];
+  const themes = ['theme-myou'];
+  const themeNames = ['Material You (Monet)'];
   const themeSubTags = {
     '': 'Classic Web Media (2007 Edition)',
     'theme-winamp': 'Winamp 2.9 Classic Audio',
@@ -9326,6 +9404,7 @@ body.theme-squiddle .mob-nav-btn.active .mob-nav-pill {
       audio.volume = 0.02;
     }
     audio.pause();
+    window._rtPendingTrackMeta = { title: track.title || 'ReTube Music', artist: artist || 'ReTube', thumb: thumb || '' };
     audio.src = '/api/stream/' + track.videoId;
     audio.load();
     prefetchNextInQueue();

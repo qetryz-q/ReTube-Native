@@ -113,6 +113,54 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun hasNativeAudio(): Boolean = true
+
+        @JavascriptInterface
+        fun nativePlay(url: String, title: String, artist: String, artworkUrl: String) {
+            PlayerService.onEvent = { ev ->
+                runOnUiThread {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript("window.__rtNativeAudioEvent && window.__rtNativeAudioEvent('$ev');", null)
+                    }
+                }
+            }
+            PlayerService.ensureAndRun(applicationContext) { it.playUrl(url, title, artist, artworkUrl) }
+        }
+
+        @JavascriptInterface
+        fun nativePause() {
+            PlayerService.ensureAndRun(applicationContext) { it.pausePlayback() }
+        }
+
+        @JavascriptInterface
+        fun nativeResume() {
+            PlayerService.ensureAndRun(applicationContext) { it.resumePlayback() }
+        }
+
+        @JavascriptInterface
+        fun nativeStop() {
+            PlayerService.ensureAndRun(applicationContext) { it.stopPlayback() }
+        }
+
+        @JavascriptInterface
+        fun nativeSeek(sec: Double) {
+            PlayerService.ensureAndRun(applicationContext) { it.seekSec(sec) }
+        }
+
+        @JavascriptInterface
+        fun nativeSetVolume(vol: Float) {
+            PlayerService.ensureAndRun(applicationContext) { it.setAudioVolume(vol) }
+        }
+
+        @JavascriptInterface
+        fun nativeSetLoop(loop: Boolean) {
+            PlayerService.ensureAndRun(applicationContext) { it.setLooping(loop) }
+        }
+
+        @JavascriptInterface
+        fun nativeAudioState(): String = PlayerService.stateJson()
+
+        @JavascriptInterface
         fun getPref(key: String): String {
             return getSharedPreferences("retube_ui_prefs", MODE_PRIVATE).getString(key, "") ?: ""
         }
