@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
-import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -16,7 +15,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -52,17 +50,27 @@ class PlayerService : MediaSessionService() {
             mainHandler.post {
                 val svc = instance
                 if (svc != null) {
-                    action(svc)
+                    runCatching { action(svc) }.onFailure {
+                        LocalBridgeServer.log("PlayerService action err: ${it.message}")
+                    }
                 } else {
                     pendingActions.add(action)
                     try {
-                        ContextCompat.startForegroundService(
-                            ctx.applicationContext,
+                        ctx.applicationContext.startService(
                             Intent(ctx.applicationContext, PlayerService::class.java)
                         )
                     } catch (e: Exception) {
-                        LocalBridgeServer.log("PlayerService start err: ${e.message}")
+                        LocalBridgeServer.log("PlayerService startService err: ${e.message}")
                     }
+                }
+            }
+        }
+
+        fun runIfRunning(action: (PlayerService) -> Unit) {
+            mainHandler.post {
+                val svc = instance ?: return@post
+                runCatching { action(svc) }.onFailure {
+                    LocalBridgeServer.log("PlayerService runIfRunning err: ${it.message}")
                 }
             }
         }
@@ -101,18 +109,22 @@ class PlayerService : MediaSessionService() {
 
     private fun emit(ev: String) {
         syncSnapshot()
-        onEvent?.invoke(ev)
+        runCatching { onEvent?.invoke(ev) }
     }
 
     private fun applyLoudness() {
         val p = exo ?: return
         try {
+            if (!snapNormEnabled) {
+                loudnessEnhancer?.enabled = false
+                return
+            }
             if (loudnessEnhancer == null && p.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
                 loudnessEnhancer = LoudnessEnhancer(p.audioSessionId)
             }
             loudnessEnhancer?.apply {
-                setTargetGain(if (snapNormEnabled) 320 else 0)
-                enabled = snapNormEnabled
+                setTargetGain(320)
+                enabled = true
             }
         } catch (e: Exception) {
             LocalBridgeServer.log("LoudnessEnhancer err: ${e.message}")
@@ -123,10 +135,6 @@ class PlayerService : MediaSessionService() {
         super.onCreate()
         val okFactory = OkHttpDataSource.Factory(ReTubeApp.http)
             .setUserAgent("ReTube-Native-Media3/2.0")
-        val cacheFactory = CacheDataSource.Factory()
-            .setCache(ReTubeApp.mediaCache)
-            .setUpstreamDataSourceFactory(okFactory)
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
             .build()
@@ -136,18 +144,21 @@ class PlayerService : MediaSessionService() {
             .build()
 
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(okFactory))
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
+        player.volume = snapVolume.coerceIn(0f, 1f)
+        player.repeatMode = if (snapLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        player.shuffleModeEnabled = snapShuffle
         player.skipSilenceEnabled = snapSkipSilence
 
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                try { loudnessEnhancer?.release() } catch (_: Exception) {}
+                runCatching { loudnessEnhancer?.release() }
                 loudnessEnhancer = null
                 applyLoudness()
             }
@@ -156,7 +167,7 @@ class PlayerService : MediaSessionService() {
                 syncSnapshot()
                 if (mediaItem != null) {
                     val idx = player.currentMediaItemIndex
-                    onTrackChanged?.invoke(idx, mediaItem.mediaId)
+                    runCatching { onTrackChanged?.invoke(idx, mediaItem.mediaId) }
                     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                         reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
                         reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
@@ -235,7 +246,11 @@ class PlayerService : MediaSessionService() {
 
         val queued = pendingActions.toList()
         pendingActions.clear()
-        queued.forEach { it(this) }
+        queued.forEach { act ->
+            runCatching { act(this) }.onFailure {
+                LocalBridgeServer.log("PlayerService queued err: ${it.message}")
+            }
+        }
     }
 
     private fun buildMediaItem(id: String, url: String, title: String, artist: String, artworkUrl: String): MediaItem {
@@ -385,7 +400,7 @@ class PlayerService : MediaSessionService() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(tickRunnable)
-        try { loudnessEnhancer?.release() } catch (_: Exception) {}
+        runCatching { loudnessEnhancer?.release() }
         loudnessEnhancer = null
         instance = null
         mediaSession?.release()

@@ -31,6 +31,22 @@ class ReTubeApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, ex ->
+            runCatching {
+                val trace = ex.stackTraceToString()
+                File(filesDir, "last_crash.txt").writeText("${java.util.Date()}\nThread: ${thread.name}\n$trace")
+                LocalBridgeServer.log("FATAL CRASH: ${ex.javaClass.simpleName}: ${ex.message}")
+            }
+            prevHandler?.uncaughtException(thread, ex)
+        }
+        val prevCrash = File(filesDir, "last_crash.txt")
+        if (prevCrash.exists()) {
+            runCatching {
+                LocalBridgeServer.log("PREVIOUS CRASH:\n" + prevCrash.readText().take(2000))
+                prevCrash.delete()
+            }
+        }
         val cacheDir = File(cacheDir, "media_cache")
         val evictor = LeastRecentlyUsedCacheEvictor(256L * 1024 * 1024)
         mediaCache = SimpleCache(cacheDir, evictor, StandaloneDatabaseProvider(this))

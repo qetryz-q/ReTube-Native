@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun updateMediaState(t: String, a: String, c: String, p: Boolean, d: Long, pos: Long) {
-            MediaNotifService.update(applicationContext, t, a, c, p, d, pos)
+            // Handled natively by Media3 PlayerService (MediaSessionService)
         }
 
         @JavascriptInterface
@@ -129,32 +129,39 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun nativePause() {
-            PlayerService.ensureAndRun(applicationContext) { it.pausePlayback() }
+            PlayerService.snapPlaying = false
+            PlayerService.snapPaused = true
+            PlayerService.runIfRunning { it.pausePlayback() }
         }
 
         @JavascriptInterface
         fun nativeResume() {
-            PlayerService.ensureAndRun(applicationContext) { it.resumePlayback() }
+            PlayerService.runIfRunning { it.resumePlayback() }
         }
 
         @JavascriptInterface
         fun nativeStop() {
-            PlayerService.ensureAndRun(applicationContext) { it.stopPlayback() }
+            PlayerService.snapPlaying = false
+            PlayerService.snapPaused = true
+            PlayerService.runIfRunning { it.stopPlayback() }
         }
 
         @JavascriptInterface
         fun nativeSeek(sec: Double) {
-            PlayerService.ensureAndRun(applicationContext) { it.seekSec(sec) }
+            PlayerService.snapPosSec = sec.coerceAtLeast(0.0)
+            PlayerService.runIfRunning { it.seekSec(sec) }
         }
 
         @JavascriptInterface
         fun nativeSetVolume(vol: Float) {
-            PlayerService.ensureAndRun(applicationContext) { it.setAudioVolume(vol) }
+            PlayerService.snapVolume = vol.coerceIn(0f, 1f)
+            PlayerService.runIfRunning { it.setAudioVolume(vol) }
         }
 
         @JavascriptInterface
         fun nativeSetLoop(loop: Boolean) {
-            PlayerService.ensureAndRun(applicationContext) { it.setLooping(loop) }
+            PlayerService.snapLoop = loop
+            PlayerService.runIfRunning { it.setLooping(loop) }
         }
 
         @JavascriptInterface
@@ -179,27 +186,30 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun nativeNext() {
-            PlayerService.ensureAndRun(applicationContext) { it.skipNext() }
+            PlayerService.runIfRunning { it.skipNext() }
         }
 
         @JavascriptInterface
         fun nativePrev() {
-            PlayerService.ensureAndRun(applicationContext) { it.skipPrev() }
+            PlayerService.runIfRunning { it.skipPrev() }
         }
 
         @JavascriptInterface
         fun nativeSetShuffle(enabled: Boolean) {
-            PlayerService.ensureAndRun(applicationContext) { it.setShuffle(enabled) }
+            PlayerService.snapShuffle = enabled
+            PlayerService.runIfRunning { it.setShuffle(enabled) }
         }
 
         @JavascriptInterface
         fun nativeSetNormalizer(enabled: Boolean) {
-            PlayerService.ensureAndRun(applicationContext) { it.setNormalizer(enabled) }
+            PlayerService.snapNormEnabled = enabled
+            PlayerService.runIfRunning { it.setNormalizer(enabled) }
         }
 
         @JavascriptInterface
         fun nativeSetSkipSilence(enabled: Boolean) {
-            PlayerService.ensureAndRun(applicationContext) { it.setSkipSilence(enabled) }
+            PlayerService.snapSkipSilence = enabled
+            PlayerService.runIfRunning { it.setSkipSilence(enabled) }
         }
 
         @JavascriptInterface
