@@ -107,8 +107,67 @@ class BridgeApi(private val ctx: Context) {
             }
             path == "/api/search" -> {
                 val query = q["q"] ?: ""
-                val list = if (query.isBlank()) emptyList() else InnerTube.searchMusic(query)
-                200 to buildJsonArray { list.forEach { add(trackJson(it)) } }.toString()
+                val filter = q["filter"] ?: "songs"
+                if (query.isBlank()) 200 to "[]"
+                else when (filter) {
+                    "artists" -> {
+                        val (_, chs) = InnerTube.searchVideoFeedWithChannels(query)
+                        200 to buildJsonArray {
+                            chs.forEach { c ->
+                                add(buildJsonObject {
+                                    put("browseId", c.id)
+                                    put("title", c.title)
+                                    put("artist", c.handle.ifBlank { c.subscribers.ifBlank { c.title } })
+                                    put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", c.avatar) }) })
+                                    put("resultType", "artist")
+                                })
+                            }
+                        }.toString()
+                    }
+                    "albums", "playlists" -> {
+                        val cols = InnerTube.searchCollections(query, albums = filter == "albums")
+                        200 to buildJsonArray {
+                            cols.forEach { p ->
+                                add(buildJsonObject {
+                                    put("playlistId", p.id)
+                                    put("title", p.title)
+                                    put("artists", buildJsonArray {
+                                        add(buildJsonObject {
+                                            put("name", p.subtitle.ifBlank { if (filter == "albums") "Album" else "Playlist" })
+                                        })
+                                    })
+                                    put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", p.thumb) }) })
+                                    put("resultType", if (filter == "albums") "album" else "playlist")
+                                })
+                            }
+                        }.toString()
+                    }
+                    else -> {
+                        val list = InnerTube.searchMusic(query)
+                        200 to buildJsonArray { list.forEach { add(trackJson(it)) } }.toString()
+                    }
+                }
+            }
+            path.startsWith("/api/artist/") -> {
+                val cid = path.removePrefix("/api/artist/").substringBefore("?")
+                val ch = if (cid.isBlank()) null else InnerTube.fetchChannelProfile(cid, "")
+                if (ch == null) {
+                    404 to """{"error":"Channel not found"}"""
+                } else {
+                    200 to buildJsonObject {
+                        put("name", ch.title)
+                        put("description", ch.description)
+                        put("thumbnails", buildJsonArray { add(buildJsonObject { put("url", ch.avatar) }) })
+                        put("banner", ch.banner)
+                        put("handle", ch.handle)
+                        put("subscribers", ch.subscribers)
+                        put("tracks", buildJsonArray {
+                            ch.videos.forEach { v ->
+                                add(trackJson(Track(v.id, v.title, v.author.ifBlank { "YouTube" }, v.thumb, v.duration)))
+                            }
+                        })
+                    }.toString()
+                }
             }
             path == "/api/liked" -> {
                 val yt = InnerTube.fetchLikedSongs()

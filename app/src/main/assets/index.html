@@ -439,7 +439,8 @@
   .seekbar-wrap { width: 100%; height: 18px; background: #FFF; border: 2px inset #666; cursor: pointer; touch-action: none; }
   .seekbar-fill { height: 100%; width: 0%; background: linear-gradient(180deg, #77DD77 0%, #2E8B2E 50%, #1F6B1F 100%); border-right: 3px solid #0B3B0B; pointer-events: none; }
   .time-row { display: flex; justify-content: space-between; font-family: "Courier New", monospace; font-size: 11px; font-weight: bold; color: #1F4E1F; margin: 4px 0 8px 0; }
-  .main-transport { display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 8px; }
+  .main-transport { display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 8px; flex-wrap: wrap; }
+  .ml-seek-btn { font-size: 11px; font-weight: bold; padding: 4px 6px !important; min-width: 34px; }
   .sub-actions-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; border-top: 1px solid #A3C2A3; padding-top: 8px; flex-wrap: wrap; }
 
   #container, .box-white, .shelf-section { max-width: 100%; overflow-x: hidden; }
@@ -469,6 +470,9 @@
   .playlist-banner { border: 2px solid var(--border-main); background: var(--bg-blue); padding: 10px; margin-bottom: 10px; display: flex; gap: 12px; align-items: center; }
   .pl-big-cover { width: 104px; height: 104px; border: 2px solid #2B4F81; object-fit: cover; background: #FFF; flex-shrink: 0; }
   .track-row { display: flex; align-items: center; justify-content: space-between; padding: 6px; border-bottom: 1px solid #D0D7DE; background: var(--bg-box); gap: 4px; }
+  .rt-ctx-menu { position: fixed; z-index: 9998; min-width: 184px; max-width: 240px; background: var(--bg-box, #fff); border: 2px solid var(--border-main, #6E99C9); box-shadow: 4px 4px 0 rgba(0,0,0,0.28); padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+  .rt-ctx-menu button { display: block; width: 100%; text-align: left; padding: 7px 10px; font-size: 12px; font-weight: bold; background: var(--bg-alt, #ECE9D8); color: var(--text-main, #111); border: 1px solid var(--border-main, #999); cursor: pointer; font-family: inherit; }
+  .rt-ctx-menu button:hover, .rt-ctx-menu button:active { background: var(--text-link, #0054E3); color: #FFF; }
   .track-row:nth-child(even) { background: var(--bg-alt); }
   .track-row.playing { background: #FFF8CC; color: #000; font-weight: bold; }
   .track-row.playing .track-name::before { content: "▶ "; color: #CC0000; animation: retroBlink 0.7s steps(2, end) infinite; }
@@ -6418,7 +6422,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     <div class="mob-brand" onclick="switchTab('home')"><span class="mob-brand-title" id="mobHeaderTitle">Re</span><span class="mob-brand-badge" id="mobHeaderBadge">Tube</span></div>
     <div class="mob-top-actions">
       <button class="mob-icon-btn" id="mobTopSettingsBtn" onclick="switchMainMode('settings')" title="Settings">&#9881;</button>
-      <button class="mob-avatar-btn" id="mobTopProfileBtn" onclick="switchMainMode('account')" title="Profile"><img id="mobHeaderAvatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%236E99C9'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' fill='%23FFF' font-family='Arial' font-size='16' font-weight='bold'%3EU%3C/text%3E%3C/svg%3E" alt=""></button>
+      <button class="mob-avatar-btn" id="mobTopProfileBtn" onclick="switchMainMode('account')" title="Profile"><img id="mobHeaderAvatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%236E99C9'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' fill='%23FFF' font-family='Arial' font-size='16' font-weight='bold'%3EU%3C/text%3E%3C/svg%3E" onerror="this.dataset.fb=&quot;1&quot;;this.src=&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%236E99C9'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' fill='%23FFF' font-family='Arial' font-size='16' font-weight='bold'%3EU%3C/text%3E%3C/svg%3E&quot;" alt=""></button>
     </div>
   </div>
   <div id="mainModeBar">
@@ -6532,7 +6536,9 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
       <div class="main-transport">
         <button class="btn-deck ml-side-btn" id="shuffleBtn" onclick="toggleShuffleMode()" title="Shuffle"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
         <button class="btn-deck ml-skip-btn" onclick="prevTrack()" title="Previous"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+        <button class="btn-deck ml-seek-btn" onclick="seekBy(-10)" title="Back 10 seconds">&laquo;10</button>
         <button class="btn-deck btn-deck-play" id="mainPlayBtn" onclick="togglePlay()" aria-label="Play/Pause"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+        <button class="btn-deck ml-seek-btn" onclick="seekBy(10)" title="Forward 10 seconds">10&raquo;</button>
         <button class="btn-deck ml-skip-btn" onclick="nextTrack()" title="Next"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
         <button class="btn-deck ml-side-btn" id="repeatBtn" onclick="toggleRepeatMode()" title="Repeat"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       </div>
@@ -6546,6 +6552,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
           <button class="btn-classic" onclick="startTrackRadio(true)">&#9737; Radio</button>
           <button class="btn-classic" id="sleepBtn" onclick="cycleSleepTimer()">&#9790; Sleep</button>
           <button class="btn-classic" id="normBtn" onclick="toggleNormalizer()">Norm:OFF</button>
+          <button class="btn-classic" id="speedBtn" onclick="cyclePlaybackSpeed()" title="Playback speed">1&times;</button>
         </div>
         <div style="display:flex; align-items:center; gap:3px; font-size:10px; font-weight:bold; color:#1F4E1F;">
           <span>VOL:</span>
@@ -7190,6 +7197,33 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
 
   function toggleShuffleMode() { isShuffle = !isShuffle; document.getElementById('shuffleBtn').classList.toggle('active-toggle', isShuffle); }
   function toggleRepeatMode() { isRepeat = !isRepeat; audio.loop = isRepeat; document.getElementById('repeatBtn').classList.toggle('active-toggle', isRepeat); }
+  // === PLAYBACK SPEED (YouTube-style: 0.5x … 2x, persisted) ===
+  const speedSteps = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+  let playbackSpeed = (() => { const v = Number(rtReadPref('rt_speed', '1')); return speedSteps.indexOf(v) >= 0 ? v : 1; })();
+  function applyPlaybackSpeed() {
+    try { rtWritePref('rt_speed', String(playbackSpeed)); } catch (e) {}
+    const btn = document.getElementById('speedBtn');
+    if (btn) btn.textContent = (playbackSpeed % 1 === 0 ? playbackSpeed.toFixed(0) : String(playbackSpeed)) + '\u00d7';
+    if (_useNativeMedia3 && window.AndroidBridge && typeof window.AndroidBridge.nativeSetSpeed === 'function') {
+      try { window.AndroidBridge.nativeSetSpeed(playbackSpeed); } catch (e) {}
+    } else {
+      try { audio.playbackRate = playbackSpeed; } catch (e) {}
+    }
+  }
+  function cyclePlaybackSpeed() {
+    let i = speedSteps.indexOf(playbackSpeed);
+    if (i < 0) i = speedSteps.indexOf(1);
+    playbackSpeed = speedSteps[(i + 1) % speedSteps.length];
+    applyPlaybackSpeed();
+  }
+  // === ±10s SEEK (YouTube-style) ===
+  function seekBy(sec) {
+    const d = (audio.duration && isFinite(audio.duration)) ? audio.duration : null;
+    let t = (Number(audio.currentTime) || 0) + sec;
+    if (t < 0) t = 0;
+    if (d && t > d) t = d;
+    audio.currentTime = t;
+  }
   function formatTime(sec) { return (!sec || isNaN(sec) || !isFinite(sec)) ? '00:00' : String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(Math.floor(sec % 60)).padStart(2, '0'); }
 
   window._rtCrossfadeSec = Number(rtReadPref('rt_crossfade_sec', '0')) || 0;
@@ -8535,15 +8569,26 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     playTrack(0, true);
   }
 
-  function _friendAvatarTag(rawUrl, sizePx) {
-    const fallbackSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='64' height='64' fill='%234B79B8'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='%23FFF' font-family='Arial' font-size='24' font-weight='bold'%3E%E2%98%BA%3C/text%3E%3C/svg%3E";
+  function _friendAvatarInitials(name) {
+    const n = (name || '').trim();
+    let ch = n ? n.charAt(0).toUpperCase() : '';
+    if (!/^[A-Z0-9\u0400-\u04FF]$/.test(ch)) ch = n.length > 1 ? n.charAt(1).toUpperCase() : '';
+    if (!/^[A-Z0-9\u0400-\u04FF]$/.test(ch)) ch = '?';
+    let hue = 210;
+    if (n) { hue = 0; for (let i = 0; i < n.length; i++) hue = (hue * 31 + n.charCodeAt(i)) % 360; }
+    const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\"><rect width=\"64\" height=\"64\" fill=\"hsl(" + hue + ",55%,45%)\"/><text x=\"50%\" y=\"55%\" dominant-baseline=\"middle\" text-anchor=\"middle\" fill=\"#FFFFFF\" font-family=\"Arial\" font-size=\"30\" font-weight=\"bold\">" + ch + "</text></svg>";
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+  function _friendAvatarTag(rawUrl, sizePx, name) {
+    const smiley = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='64' height='64' fill='%234B79B8'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='%23FFF' font-family='Arial' font-size='24' font-weight='bold'%3E%E2%98%BA%3C/text%3E%3C/svg%3E";
+    const fallbackSvg = (name && String(name).trim()) ? _friendAvatarInitials(name) : smiley;
     const u = (rawUrl || '').trim();
-    if (!u) return `<img style="width:${sizePx}px; height:${sizePx}px; object-fit:cover;" src="${fallbackSvg}" alt="">`;
+    if (!u) return `<img loading="lazy" decoding="async" style="width:${sizePx}px; height:${sizePx}px; object-fit:cover;" src="${fallbackSvg}" alt="">`;
     const proxied = u.startsWith('http') ? ('/api/img_proxy?url=' + encodeURIComponent(u)) : '';
     const onErr = proxied
       ? `if(!this.dataset.fb){this.dataset.fb='1';this.src='${proxied}';}else{this.src=&quot;${fallbackSvg}&quot;;}`
       : `this.src=&quot;${fallbackSvg}&quot;`;
-    return `<img referrerpolicy="no-referrer" style="width:${sizePx}px; height:${sizePx}px; object-fit:cover;" src="${escapeHtml(u)}" onerror="${onErr}" alt="">`;
+    return `<img referrerpolicy="no-referrer" loading="lazy" decoding="async" style="width:${sizePx}px; height:${sizePx}px; object-fit:cover;" src="${escapeHtml(u)}" onerror="${onErr}" alt="">`;
   }
 
   function renderFriendsList(friends) {
@@ -8579,7 +8624,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
         const p = f.cached || {};
         return `
           <div class="box-blue" style="display:flex; align-items:center; gap:10px; padding:8px; margin-bottom:8px;">
-            <div class="av-wrap frame-${p.frame || 'aero'}" style="flex-shrink:0;">${_friendAvatarTag(p.avatar, 44)}</div>
+            <div class="av-wrap frame-${p.frame || 'aero'}" style="flex-shrink:0;">${_friendAvatarTag(p.avatar, 44, p.name)}</div>
             <div style="flex:1; min-width:0;">
               <b style="font-size:12.5px;">${escapeHtml(p.name || 'Пользователь')}</b>
               <div style="font-size:10.5px; opacity:0.85;">${escapeHtml(p.handle || f.code || '')} хочет добавить тебя в друзья</div>
@@ -8599,7 +8644,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
         const p = f.cached || {};
         return `
           <div class="box-white" style="display:flex; align-items:center; gap:10px; padding:7px 8px; margin-bottom:8px; opacity:0.9;">
-            <div class="av-wrap frame-${p.frame || 'aero'}" style="flex-shrink:0;">${_friendAvatarTag(p.avatar, 38)}</div>
+            <div class="av-wrap frame-${p.frame || 'aero'}" style="flex-shrink:0;">${_friendAvatarTag(p.avatar, 38, p.name)}</div>
             <div style="flex:1; min-width:0;">
               <b style="font-size:12px;">${escapeHtml(p.name || 'Пользователь')}</b> <span style="font-size:10px; opacity:0.8;">(${escapeHtml(p.handle || f.code || '')})</span>
               <div style="font-size:10px; opacity:0.8;">Ожидает подтверждения...</div>
@@ -8637,7 +8682,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
           <div class="banner-stickers-layer">${renderBannerStickersHtml(p.stickers || [], false)}</div>
           <div class="banner-foreground">
           <div style="display:flex; gap:12px; align-items:center;">
-            <div class="av-wrap ${frClass}" data-banner-el="avatar">${_friendAvatarTag(p.avatar, 64)}</div>
+            <div class="av-wrap ${frClass}" data-banner-el="avatar">${_friendAvatarTag(p.avatar, 64, p.name)}</div>
             <div style="flex:1; min-width:0;">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <b data-banner-el="name" style="font-size:13px; display:inline-block;">${escapeHtml(p.name || 'Friend')} <span style="font-weight:normal; font-size:10px;">(${escapeHtml(p.handle || '')})</span></b>
@@ -9617,7 +9662,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
         <div id="accountStickersLayer" class="banner-stickers-layer">${renderBannerStickersHtml(stickers, true)}</div>
         <div id="accountBannerForeground" class="banner-foreground">
           <div style="display:flex; gap:12px; align-items:center;">
-            <div id="previewAvatarWrap" data-banner-el="avatar" class="av-wrap frame-${curFrame}"><img id="previewAvatarImg" style="width:64px; height:64px; object-fit:cover;" src="${avatar}" alt=""></div>
+            <div id="previewAvatarWrap" data-banner-el="avatar" class="av-wrap frame-${curFrame}"><img id="previewAvatarImg" style="width:64px; height:64px; object-fit:cover;" src="${avatar}" onerror="this.dataset.fb=&quot;1&quot;;this.src=&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Crect width='72' height='72' fill='%236E99C9'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='%23FFF' font-family='Arial' font-size='28' font-weight='bold'%3EQ%3C/text%3E%3C/svg%3E&quot;" alt=""></div>
             <div style="flex:1; min-width:0;">
               <div id="previewNameLine" data-banner-el="name" style="font-size:15px; font-weight:bold; display:inline-block;">${escapeHtml(myCloudData.custom_name || acc.accountName || 'Qetryz')} <span style="font-weight:normal; font-size:11px;">(${escapeHtml(myCloudData.tag ? ('#' + myCloudData.tag) : (acc.channelHandle || '@Qetryz'))})</span></div>
               <div id="previewStatusLine" data-banner-el="status" style="font-style:italic; margin:2px 0; display:inline-block;">"${escapeHtml(myCloudData.status || '')}"</div>
@@ -9820,9 +9865,11 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     if (!Array.isArray(results)) { area.innerHTML = rtErrorRetryHtml('Unexpected search response', 'doSearch()'); return; }
 
     if (searchFilter === 'songs') renderTracks(results);
-    else if (searchFilter === 'artists') area.innerHTML = results.map(a => `<div class="track-row"><img class="track-thumb" src="${bestThumb(a.thumbnails)}"><div class="track-info"><div class="track-name"><a onclick="openArtist('${a.browseId}')">${escapeHtml(a.artist || a.title)}</a></div><div class="track-artist">Artist</div></div><button class="btn-classic" onclick="openArtist('${a.browseId}')">Open</button></div>`).join('') || 'No artists found.';
+    else if (searchFilter === 'artists') area.innerHTML = results.filter(a => a && a.browseId).map(a => `<div class="track-row"><img class="track-thumb" src="${bestThumb(a.thumbnails)}"><div class="track-info"><div class="track-name"><a onclick="openArtist('${a.browseId}')">${escapeHtml(a.artist || a.title)}</a></div><div class="track-artist">Artist</div></div><button class="btn-classic" onclick="openArtist('${a.browseId}')">Open</button></div>`).join('') || 'No artists found.';
+    else if (results.length && results.every(r => !r.playlistId && !r.browseId)) renderTracks(results);
     else area.innerHTML = `<div class="h-scroll-row" style="flex-wrap:wrap;">` + results.map(item => {
       const pid = item.playlistId || item.browseId, title = item.title || 'Collection';
+      if (!pid) return '';
       return `<div class="media-card" style="width:136px; margin-bottom:6px;"><div><img class="card-art" style="width:122px; height:122px;" src="${bestThumb(item.thumbnails)}"><div class="card-title"><a onclick="openPlaylist('${pid}', '${escapeHtml(title)}')">${escapeHtml(title)}</a></div><div class="card-sub">${escapeHtml((item.artists||[]).map(x=>x.name).join(', ') || item.author || '')}</div></div><button class="btn-classic" style="width:100%;" onclick="openPlaylist('${pid}', '${escapeHtml(title)}')">Open</button></div>`;
     }).join('') + `</div>`;
   }
@@ -9848,6 +9895,115 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     isShuffle = true; document.getElementById('shuffleBtn').classList.add('active-toggle');
     playTrack(Math.floor(Math.random() * currentTracks.length), true);
   }
+
+  // === TRACK CONTEXT MENU (long-press / right-click, YouTube-style) ===
+  let _rtCtxMenu = null, _rtLongPressTimer = null, _rtPressPos = null, _rtSuppressClick = false;
+  function rtCloseCtxMenu() { if (_rtCtxMenu) { _rtCtxMenu.remove(); _rtCtxMenu = null; } }
+  function rtRowIdxFromEvent(e) {
+    const el = e.target && e.target.closest ? e.target.closest('[id^="row-"]') : null;
+    if (!el) return -1;
+    const m = /^row-(\d+)$/.exec(el.id);
+    return m ? parseInt(m[1], 10) : -1;
+  }
+  function rtQueueItemsJson(list) {
+    return JSON.stringify(list.map(t => ({
+      id: t.videoId || '',
+      url: window.location.origin + '/api/stream/' + (t.videoId || ''),
+      title: t.title || 'ReTube Music',
+      artist: (t.artists && t.artists.length) ? t.artists.map(a => a.name).join(', ') : 'ReTube',
+      thumb: bestThumb(t.thumbnails) || ''
+    })));
+  }
+  function rtQueueInsertNext(track) {
+    currentTracks.splice(Math.max(currentIndex, -1) + 1, 0, track);
+    if (_useNativeMedia3 && currentIndex >= 0 && window.AndroidBridge && typeof window.AndroidBridge.nativeQueueInsertNext === 'function') {
+      try { window.AndroidBridge.nativeQueueInsertNext(rtQueueItemsJson([track])); } catch (e) {}
+    }
+    renderQueuePanel();
+  }
+  function rtQueueAppend(track) {
+    currentTracks.push(track);
+    if (_useNativeMedia3 && currentIndex >= 0 && window.AndroidBridge && typeof window.AndroidBridge.nativeQueueAppend === 'function') {
+      try { window.AndroidBridge.nativeQueueAppend(rtQueueItemsJson([track])); } catch (e) {}
+    }
+    renderQueuePanel();
+  }
+  async function rtSaveTrackOffline(track) {
+    try {
+      const r = await (await fetch('/api/offline/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ track: track }) })).json();
+      alert(r.ok ? ('Saved offline: ' + (track.title || 'Track')) : ('Save failed: ' + (r.error || 'Unknown error')));
+    } catch (e) { alert('Save failed: network error'); }
+  }
+  function rtOpenTrackMenu(idx, x, y, suppressClick) {
+    const track = currentTracks[idx];
+    if (!track || !track.videoId) return;
+    rtCloseCtxMenu();
+    if (suppressClick) _rtSuppressClick = true;
+    const menu = document.createElement('div');
+    menu.className = 'rt-ctx-menu';
+    [
+      ['\u25b6 Play', () => playTrack(idx, true)],
+      ['\u23ed Play next', () => rtQueueInsertNext(track)],
+      ['\ud83d\udfe6 Add to queue', () => rtQueueAppend(track)],
+      ['\uff0b Add to playlist', () => addToPlaylistPrompt(idx)],
+      ['\u2193 Save offline', () => rtSaveTrackOffline(track)]
+    ].forEach(([label, fn]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = (e) => { e.stopPropagation(); rtCloseCtxMenu(); try { fn(); } catch (err) {} };
+      menu.appendChild(b);
+    });
+    document.body.appendChild(menu);
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - mw - 6)) + 'px';
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - mh - 6)) + 'px';
+    _rtCtxMenu = menu;
+  }
+  document.addEventListener('contextmenu', (e) => {
+    const idx = rtRowIdxFromEvent(e);
+    if (idx < 0 || !currentTracks[idx]) return;
+    e.preventDefault();
+    rtOpenTrackMenu(idx, e.clientX, e.clientY, false);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    clearTimeout(_rtLongPressTimer);
+    _rtPressPos = null;
+    const idx = rtRowIdxFromEvent(e);
+    if (idx < 0 || !currentTracks[idx]) return;
+    _rtPressPos = { x: e.clientX, y: e.clientY };
+    const x = e.clientX, y = e.clientY;
+    _rtLongPressTimer = setTimeout(() => {
+      _rtPressPos = null;
+      if (navigator.vibrate) { try { navigator.vibrate(15); } catch (err) {} }
+      rtOpenTrackMenu(idx, x, y, true);
+    }, 480);
+  }, { passive: true });
+  document.addEventListener('pointermove', (e) => {
+    if (!_rtPressPos) return;
+    if (Math.abs(e.clientX - _rtPressPos.x) > 12 || Math.abs(e.clientY - _rtPressPos.y) > 12) {
+      clearTimeout(_rtLongPressTimer);
+      _rtPressPos = null;
+    }
+  }, { passive: true });
+  ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => {
+    clearTimeout(_rtLongPressTimer);
+    _rtPressPos = null;
+  }, { passive: true }));
+  document.addEventListener('click', (e) => {
+    const inMenu = _rtCtxMenu && _rtCtxMenu.contains(e.target);
+    if (_rtSuppressClick && !inMenu) {
+      _rtSuppressClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    _rtSuppressClick = false;
+    if (_rtCtxMenu && !inMenu) rtCloseCtxMenu();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') rtCloseCtxMenu(); });
+  try { applyPlaybackSpeed(); } catch (e) {}
 
   function renderTracks(tracks, meta = null, canRemove = false) {
     const area = document.getElementById('contentArea');

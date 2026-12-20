@@ -17,6 +17,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Run Unit Tests
+        run: gradle test --no-daemon
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Upload APK Artifact
@@ -30,8 +32,15 @@ jobs:
         run: |
           APK_NAME="ReTube-Native-b${GITHUB_RUN_NUMBER}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
-          COMMIT_MSG="$(git log -1 --pretty=%B | head -n 6)"
-          NOTES="$(printf 'build:%s\ncommit:%s\n\n%s' "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA::7}" "${COMMIT_MSG}")"
+          # Release body = human-readable notes shown on GitHub AND inside the
+          # in-app update dialog. Prefer RELEASE_NOTES.md (update it per release),
+          # fall back to the commit message.
+          if [ -f RELEASE_NOTES.md ]; then
+            BODY_NOTES="$(cat RELEASE_NOTES.md)"
+          else
+            BODY_NOTES="$(git log -1 --pretty=%B | head -n 6)"
+          fi
+          NOTES="$(printf 'build:%s\ncommit:%s\n\n%s' "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA::7}" "${BODY_NOTES}")"
           if gh release view latest >/dev/null 2>&1; then
             for OLD_ASSET in $(gh release view latest --json assets --jq '.assets[].name' 2>/dev/null || true); do
               if [ -n "${OLD_ASSET}" ] && [ "${OLD_ASSET}" != "${APK_NAME}" ]; then

@@ -13,6 +13,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -42,6 +43,7 @@ class PlayerService : MediaSessionService() {
         @Volatile var snapSrc: String = ""
         @Volatile var snapNormEnabled: Boolean = false
         @Volatile var snapSkipSilence: Boolean = false
+        @Volatile var snapSpeed: Float = 1.0f
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val pendingActions = mutableListOf<(PlayerService) -> Unit>()
@@ -76,8 +78,9 @@ class PlayerService : MediaSessionService() {
         }
 
         fun stateJson(): String {
-            val mid = snapMediaId.replace("\"", "")
-            return """{"playing":$snapPlaying,"paused":$snapPaused,"ended":$snapEnded,"currentTime":$snapPosSec,"duration":$snapDurSec,"volume":$snapVolume,"loop":$snapLoop,"shuffle":$snapShuffle,"index":$snapIndex,"videoId":"$mid","norm":$snapNormEnabled,"skipSilence":$snapSkipSilence}"""
+            val mid = org.json.JSONObject.quote(snapMediaId)
+            val speed = snapSpeed.toDouble()
+            return """{"playing":$snapPlaying,"paused":$snapPaused,"ended":$snapEnded,"currentTime":$snapPosSec,"duration":$snapDurSec,"volume":$snapVolume,"loop":$snapLoop,"shuffle":$snapShuffle,"index":$snapIndex,"videoId":$mid,"speed":$speed,"norm":$snapNormEnabled,"skipSilence":$snapSkipSilence}"""
         }
     }
 
@@ -155,6 +158,7 @@ class PlayerService : MediaSessionService() {
         player.repeatMode = if (snapLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         player.shuffleModeEnabled = snapShuffle
         player.skipSilenceEnabled = snapSkipSilence
+        player.playbackParameters = PlaybackParameters(snapSpeed.coerceIn(0.25f, 4.0f))
 
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -253,13 +257,24 @@ class PlayerService : MediaSessionService() {
         }
     }
 
+    /** Resolves artwork urls the WebView can hand us: absolute http(s), or
+     *  relative app paths (offline covers, bundled assets) rewritten to the
+     *  loopback bridge so the media notification / lock screen gets artwork too. */
+    private fun absoluteArtworkUrl(raw: String): String? = when {
+        raw.startsWith("http://") || raw.startsWith("https://") -> raw
+        raw.startsWith("/") -> {
+            val p = if (LocalBridgeServer.port > 0) LocalBridgeServer.port
+            else runCatching { LocalBridgeServer.ensureStarted(applicationContext) }.getOrDefault(0)
+            if (p > 0) "http://127.0.0.1:$p$raw" else null
+        }
+        else -> null
+    }
+
     private fun buildMediaItem(id: String, url: String, title: String, artist: String, artworkUrl: String): MediaItem {
         val metaB = MediaMetadata.Builder()
             .setTitle(title.ifBlank { "ReTube Music" })
             .setArtist(artist.ifBlank { "ReTube" })
-        if (artworkUrl.startsWith("http://") || artworkUrl.startsWith("https://")) {
-            metaB.setArtworkUri(Uri.parse(artworkUrl))
-        }
+        absoluteArtworkUrl(artworkUrl)?.let { metaB.setArtworkUri(Uri.parse(it)) }
         return MediaItem.Builder()
             .setMediaId(id)
             .setUri(Uri.parse(url))
@@ -267,26 +282,30 @@ class PlayerService : MediaSessionService() {
             .build()
     }
 
+    private fun parseQueueItems(itemsJson: String): List<MediaItem> {
+        val arr = JSONArray(itemsJson)
+        val items = ArrayList<MediaItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val id = o.optString("id", "")
+            val url = o.optString("url", "")
+            if (url.isBlank()) continue
+            items.add(
+                buildMediaItem(
+                    id, url,
+                    o.optString("title", "ReTube Music"),
+                    o.optString("artist", "ReTube"),
+                    o.optString("thumb", "")
+                )
+            )
+        }
+        return items
+    }
+
     fun setQueueAndPlay(itemsJson: String, startIndex: Int) {
         val p = exo ?: return
         try {
-            val arr = JSONArray(itemsJson)
-            if (arr.length() == 0) return
-            val items = ArrayList<MediaItem>(arr.length())
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                val id = o.optString("id", "")
-                val url = o.optString("url", "")
-                if (url.isBlank()) continue
-                items.add(
-                    buildMediaItem(
-                        id, url,
-                        o.optString("title", "ReTube Music"),
-                        o.optString("artist", "ReTube"),
-                        o.optString("thumb", "")
-                    )
-                )
-            }
+            val items = parseQueueItems(itemsJson)
             if (items.isEmpty()) return
             val safeIdx = startIndex.coerceIn(0, items.lastIndex)
             p.setMediaItems(items, safeIdx, 0L)
@@ -298,6 +317,40 @@ class PlayerService : MediaSessionService() {
         } catch (e: Exception) {
             LocalBridgeServer.log("setQueueAndPlay err: ${e.message}")
         }
+    }
+
+    /** Appends tracks to the end of the running queue without restarting playback. */
+    fun queueAppend(itemsJson: String) {
+        val p = exo ?: return
+        try {
+            val items = parseQueueItems(itemsJson)
+            if (items.isEmpty()) return
+            p.addMediaItems(items)
+            syncSnapshot()
+        } catch (e: Exception) {
+            LocalBridgeServer.log("queueAppend err: ${e.message}")
+        }
+    }
+
+    /** Inserts tracks right after the current item ("Play next") without restarting playback. */
+    fun queueInsertNext(itemsJson: String) {
+        val p = exo ?: return
+        try {
+            val items = parseQueueItems(itemsJson)
+            if (items.isEmpty()) return
+            val at = (p.currentMediaItemIndex + 1).coerceIn(0, p.mediaItemCount)
+            p.addMediaItems(at, items)
+            syncSnapshot()
+        } catch (e: Exception) {
+            LocalBridgeServer.log("queueInsertNext err: ${e.message}")
+        }
+    }
+
+    fun setSpeed(speed: Float) {
+        val s = speed.coerceIn(0.25f, 4.0f)
+        snapSpeed = s
+        exo?.playbackParameters = PlaybackParameters(s)
+        syncSnapshot()
     }
 
     fun playUrl(url: String, title: String, artist: String, artworkUrl: String) {

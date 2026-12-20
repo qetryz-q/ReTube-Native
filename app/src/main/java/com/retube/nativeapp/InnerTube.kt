@@ -384,12 +384,12 @@ object InnerTube {
         return out
     }
 
-    private fun runsText(obj: JsonObject?): String =
+    internal fun runsText(obj: JsonObject?): String =
         (obj?.get("runs") as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull }?.joinToString("")
             ?.ifBlank { (obj["simpleText"] as? JsonPrimitive)?.contentOrNull ?: "" }
             ?: (obj?.get("simpleText") as? JsonPrimitive)?.contentOrNull ?: ""
 
-    private fun bestThumb(obj: JsonObject?): String =
+    internal fun bestThumb(obj: JsonObject?): String =
         (((obj?.get("thumbnails") as? JsonArray)?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull ?: ""
 
     private fun findSetVideoId(el: JsonElement?): String? {
@@ -403,7 +403,7 @@ object InnerTube {
         return null
     }
 
-    private fun findVideoId(el: JsonElement?): String? {
+    internal fun findVideoId(el: JsonElement?): String? {
         if (el is JsonObject) {
             val v = (el["videoId"] as? JsonPrimitive)?.contentOrNull
             if (v != null && v.length == 11) return v
@@ -981,6 +981,89 @@ object InnerTube {
             extractSearchChannels(root, chs)
         }
         return vids.distinctBy { it.id } to chs.distinctBy { it.id }.take(5)
+    }
+
+    /**
+     * Music search for albums / playlists (drives the Albums & Playlists chips
+     * of the Library search screen). Albums are MPRE browse ids, playlists are
+     * PL/OL/VL ids; results are capped at 20 entries.
+     */
+    suspend fun searchCollections(query: String, albums: Boolean): List<YtPlaylist> {
+        if (query.isBlank()) return emptyList()
+        ensureVisitorData()
+        val body = buildJsonObject {
+            put("context", webRemixCtx())
+            put("query", query)
+        }
+        val (root, _) = postJson(
+            "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
+            body, YTM_UA, "https://music.youtube.com", "67", "1.20241201.01.00"
+        )
+        if (root == null) return emptyList()
+        val out = mutableListOf<YtPlaylist>()
+
+        fun consider(rawId: String?, title: String, thumb: String, sub: String) {
+            val id = rawId?.removePrefix("VL")?.trim().orEmpty()
+            if (id.isBlank() || title.isBlank() || id.startsWith("UC")) return
+            val isAlbum = id.startsWith("MPRE")
+            if (isAlbum != albums) return
+            out.add(YtPlaylist(id, title, sub, thumb))
+        }
+
+        fun thumbOf(r: JsonObject): String {
+            val direct = bestThumb(((r["thumbnailRenderer"] as? JsonObject)?.get("musicThumbnailRenderer") as? JsonObject)?.get("thumbnail") as? JsonObject)
+            if (direct.isNotBlank()) return direct
+            return bestThumb(r["thumbnail"] as? JsonObject)
+                .ifBlank { "https://i.ytimg.com/vi/hqdefault.jpg" }
+        }
+
+        fun walk(el: JsonElement) {
+            when (el) {
+                is JsonArray -> el.forEach(::walk)
+                is JsonObject -> {
+                    (el["musicTwoRowItemRenderer"] as? JsonObject)?.let { r ->
+                        val nav = (r["navigationEndpoint"] as? JsonObject)?.get("browseEndpoint") as? JsonObject
+                        val bid = (nav?.get("browseId") as? JsonPrimitive)?.contentOrNull
+                        consider(bid, runsText(r["title"] as? JsonObject), thumbOf(r), runsText(r["subtitle"] as? JsonObject))
+                    }
+                    (el["musicCardShelfRenderer"] as? JsonObject)?.let { r ->
+                        val nav = (r["onTap"] as? JsonObject)?.get("browseEndpoint") as? JsonObject
+                        val bid = (nav?.get("browseId") as? JsonPrimitive)?.contentOrNull
+                        val title = runsText(r["title"] as? JsonObject)
+                        val thumb = bestThumb(((r["thumbnail"] as? JsonObject)?.get("musicThumbnailRenderer") as? JsonObject)?.get("thumbnail") as? JsonObject)
+                        consider(bid, title, thumb, runsText(r["subtitle"] as? JsonObject))
+                    }
+                    (el["playlistRenderer"] as? JsonObject)?.let { r ->
+                        val pid = (r["playlistId"] as? JsonPrimitive)?.contentOrNull
+                        consider(pid, runsText(r["title"] as? JsonObject), thumbOf(r), runsText(r["videoCountText"] as? JsonObject))
+                    }
+                    (el["lockupViewModel"] as? JsonObject)?.let { lv ->
+                        val ct = (lv["contentType"] as? JsonPrimitive)?.contentOrNull ?: ""
+                        val id = (lv["contentId"] as? JsonPrimitive)?.contentOrNull ?: ""
+                        val isAlb = ct == "LOCKUP_CONTENT_TYPE_ALBUM" || id.startsWith("MPRE")
+                        val isPl = ct == "LOCKUP_CONTENT_TYPE_PLAYLIST" || id.startsWith("PL") || id.startsWith("OL")
+                        if ((albums && isAlb) || (!albums && isPl)) {
+                            val meta = (lv["metadata"] as? JsonObject)?.get("lockupMetadataViewModel") as? JsonObject
+                            val title = ((meta?.get("title") as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull ?: ""
+                            val imgObj = lv["contentImage"] as? JsonObject
+                            val col = (imgObj?.get("collectionThumbnailViewModel") as? JsonObject)?.get("primaryThumbnail") as? JsonObject
+                            val tvm = (col?.get("thumbnailViewModel") as? JsonObject) ?: (imgObj?.get("thumbnailViewModel") as? JsonObject)
+                            val srcs = (tvm?.get("image") as? JsonObject)?.get("sources") as? JsonArray
+                            val thumb = ((srcs?.lastOrNull() as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull ?: ""
+                            val sub = ((meta?.get("metadata") as? JsonObject)?.get("contentMetadataViewModel") as? JsonObject)
+                                ?.get("metadataRows") as? JsonArray
+                            val subTxt = ((sub?.getOrNull(0) as? JsonObject)?.get("metadataParts") as? JsonArray)
+                                ?.firstOrNull()?.let { ((it as? JsonObject)?.get("text") as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull } ?: ""
+                            consider(id, title, thumb, subTxt)
+                        }
+                    }
+                    el.values.forEach(::walk)
+                }
+                else -> {}
+            }
+        }
+        walk(root)
+        return out.distinctBy { it.id }.take(20)
     }
 
     private fun extractShorts(el: JsonElement, out: MutableList<YtVideo>, fallbackAuthor: String, fallbackAvatar: String, fallbackChId: String) {

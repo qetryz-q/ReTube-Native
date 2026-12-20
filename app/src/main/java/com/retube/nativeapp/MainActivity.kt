@@ -201,6 +201,23 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun nativeSetSpeed(speed: Float) {
+            val s = speed.coerceIn(0.25f, 4.0f)
+            PlayerService.snapSpeed = s
+            PlayerService.runIfRunning { it.setSpeed(s) }
+        }
+
+        @JavascriptInterface
+        fun nativeQueueAppend(itemsJson: String) {
+            PlayerService.runIfRunning { it.queueAppend(itemsJson) }
+        }
+
+        @JavascriptInterface
+        fun nativeQueueInsertNext(itemsJson: String) {
+            PlayerService.runIfRunning { it.queueInsertNext(itemsJson) }
+        }
+
+        @JavascriptInterface
         fun nativeSetNormalizer(enabled: Boolean) {
             PlayerService.snapNormEnabled = enabled
             PlayerService.runIfRunning { it.setNormalizer(enabled) }
