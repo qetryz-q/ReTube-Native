@@ -16,9 +16,9 @@ class CoreLogicTest {
 
     @Test
     fun computeGoogleUidIsStableAndTruncated() {
-        // SHA-256("John Doe|@johndoe") first 12 hex chars — must never drift,
-        // otherwise every account would get a new cloud uid / lose friends.
-        assertEquals("45a372e286bb", CloudApi.computeGoogleUid("John Doe", "@johndoe"))
+        // SHA-256("John Doe|@johndoe") first 12 hex chars, prefixed rtm_ — must
+        // never drift, otherwise every account would get a new cloud uid / lose friends.
+        assertEquals("rtm_45a372e286bb", CloudApi.computeGoogleUid("John Doe", "@johndoe"))
         assertEquals(16, CloudApi.computeGoogleUid("John Doe", "@johndoe").length)
         assertTrue(CloudApi.computeGoogleUid("John Doe", "@johndoe").startsWith("rtm_"))
         assertNotEquals(
