@@ -1053,7 +1053,7 @@ object InnerTube {
                             val sub = ((meta?.get("metadata") as? JsonObject)?.get("contentMetadataViewModel") as? JsonObject)
                                 ?.get("metadataRows") as? JsonArray
                             val subTxt = ((sub?.getOrNull(0) as? JsonObject)?.get("metadataParts") as? JsonArray)
-                                ?.firstOrNull()?.let { ((it as? JsonObject)?.get("text") as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull } ?: ""
+                                ?.firstOrNull()?.let { (((it as? JsonObject)?.get("text") as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull } ?: ""
                             consider(id, title, thumb, subTxt)
                         }
                     }
