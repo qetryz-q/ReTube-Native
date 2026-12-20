@@ -605,29 +605,6 @@ object LocalBridgeServer {
             }
         }.onFailure { log("catbox.moe err: ${it.message}") }
 
-        runCatching {
-            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("files[]", safeName, bytes.toRequestBody(mt)).build()
-            upClient.newCall(Request.Builder().url("https://uguu.se/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
-                val txt = r.body?.string() ?: ""
-                val u = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
-                if (!u.isNullOrBlank() && verifyDirectImage(upClient, u, ua)) return u to "uguu.se"
-                log("uguu.se skipped: HTTP ${r.code} ${txt.take(120)}")
-            }
-        }.onFailure { log("uguu.se err: ${it.message}") }
-
-        runCatching {
-            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("file", safeName, bytes.toRequestBody(mt)).build()
-            upClient.newCall(Request.Builder().url("https://tmpfiles.org/api/v1/upload").post(body).header("User-Agent", ua).build()).execute().use { r ->
-                val txt = r.body?.string() ?: ""
-                val rawUrl = Regex("\"url\"\\s*:\\s*\"(https:[^\"]+)\"").find(txt)?.groupValues?.get(1)?.replace("\\/", "/")
-                val direct = rawUrl?.replace("tmpfiles.org/", "tmpfiles.org/dl/")
-                if (!direct.isNullOrBlank() && verifyDirectImage(upClient, direct, ua)) return direct to "tmpfiles.org"
-                log("tmpfiles.org skipped: HTTP ${r.code} ${txt.take(120)}")
-            }
-        }.onFailure { log("tmpfiles.org err: ${it.message}") }
-
         return null
     }
 }
