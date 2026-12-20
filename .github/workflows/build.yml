@@ -18,7 +18,42 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Run Unit Tests
-        run: gradle test --no-daemon
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee unit-tests.log
+      # On failure push the compiler/test error lines into check-run annotations
+      # (readable via api.github.com) and attach the raw log as an artifact.
+      - name: Diagnose test failure
+        if: failure()
+        run: |
+          if [ ! -f unit-tests.log ]; then
+            echo "::error::unit-tests.log missing - gradle did not start"
+            exit 0
+          fi
+          PAT='^e: |What went wrong|FAILED|AssertionError|expected:|Caused by:|error: '
+          FOUND="$(grep -E "$PAT" unit-tests.log | head -50 || true)"
+          {
+            echo "### Unit test failure diagnostics"
+            echo '```'
+            if [ -n "$FOUND" ]; then printf '%s\n' "$FOUND"; else tail -n 60 unit-tests.log; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$FOUND" ]; then
+            printf '%s\n' "$FOUND" | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+          else
+            tail -n 30 unit-tests.log | while IFS= read -r line; do echo "::error::$line"; done
+          fi
+      - name: Upload test failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-failure
+          path: |
+            unit-tests.log
+            app/build/reports/tests/
+            app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Upload APK Artifact
