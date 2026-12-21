@@ -903,7 +903,7 @@ object InnerTube {
             val n = ((o["languageName"] as? JsonObject)?.get("simpleText") as? JsonPrimitive)?.contentOrNull
                 ?: return@mapNotNull null
             c.lowercase() to n
-        }.toMap()
+        }?.toMap() ?: emptyMap()
         val defLang = ((root["videoDetails"] as? JsonObject)?.get("defaultAudioLanguage") as? JsonPrimitive)?.contentOrNull
         val base = { s: String -> s.lowercase().substringBefore('-').substringBefore('_') }
 
