@@ -732,7 +732,14 @@ class BridgeApi(private val ctx: Context) {
                         })
                         put("audioUrl", primaryAudio)
                         put("audioTracks", buildJsonArray {
-                            add(buildJsonObject { put("label", "Original"); put("url", primaryAudio) })
+                            if (pb.audioTracks.isEmpty()) {
+                                add(buildJsonObject { put("label", "Original"); put("url", primaryAudio) })
+                            } else {
+                                pb.audioTracks.forEach { t ->
+                                    val pu = LocalBridgeServer.registerProxyUrl(t.url, pb.ua, t.mime.substringBefore(";"))
+                                    add(buildJsonObject { put("label", t.label); put("url", pu) })
+                                }
+                            }
                         })
                         put("related", buildJsonArray { related.forEach { add(videoJson(it)) } })
                     }

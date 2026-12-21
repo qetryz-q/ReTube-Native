@@ -22,7 +22,8 @@ data class HomeItem(val title: String, val subtitle: String, val thumb: String, 
 data class HomeShelf(val title: String, val items: List<HomeItem>)
 data class YtVideo(val id: String, val title: String, val author: String, val views: String, val duration: String, val thumb: String, val avatar: String = "", val channelId: String = "")
 data class VideoQuality(val label: String, val height: Int, val fps: Int, val url: String, val adaptive: Boolean, val mime: String)
-data class VideoPlayback(val id: String, val title: String, val author: String, val channelId: String, val views: String, val description: String, val ua: String, val qualities: List<VideoQuality>, val audioUrls: List<Pair<String, String>>)
+data class VideoAudioTrack(val label: String, val url: String, val mime: String, val isDefault: Boolean)
+data class VideoPlayback(val id: String, val title: String, val author: String, val channelId: String, val views: String, val description: String, val ua: String, val qualities: List<VideoQuality>, val audioUrls: List<Pair<String, String>>, val audioTracks: List<VideoAudioTrack> = emptyList())
 data class WatchDetails(val avatar: String = "", val subscribers: String = "", val published: String = "", val likes: String = "")
 data class YtComment(val author: String, val avatar: String, val text: String, val published: String, val likes: String)
 data class YtChannelPlaylist(val id: String, val title: String, val thumb: String, val count: String = "")
@@ -343,11 +344,17 @@ object InnerTube {
             val audioCandidates = allFormats
                 .filter { ((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").startsWith("audio/") }
                 .filter { !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
+            // Keep the default (usually original) audio track: on multi-language
+            // videos a raw max-bitrate pick can silently select an AI dub.
+            val preferredAudio = audioCandidates.filter {
+                val at = it["audioTrack"] as? JsonObject
+                at == null || (at["audioIsDefault"] as? JsonPrimitive)?.booleanOrNull == true
+            }.ifEmpty { audioCandidates }
             val orderedUrls = buildList {
-                audioCandidates.filter { ((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").contains("mp4", true) }
+                preferredAudio.filter { ((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").contains("mp4", true) }
                     .maxByOrNull { (it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0 }
                     ?.let { (it["url"] as? JsonPrimitive)?.contentOrNull }?.let(::add)
-                audioCandidates.filter { !((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").contains("mp4", true) }
+                preferredAudio.filter { !((it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "").contains("mp4", true) }
                     .maxByOrNull { (it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0 }
                     ?.let { (it["url"] as? JsonPrimitive)?.contentOrNull }?.let(::add)
                 allFormats.firstOrNull { !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
@@ -793,10 +800,17 @@ object InnerTube {
             val muxed = (sd["formats"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
             val adaptive = (sd["adaptiveFormats"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
 
-            val audios = adaptive.filter {
+            val audioOnly = adaptive.filter {
                 val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
                 m.startsWith("audio/") && !(it["url"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()
-            }.sortedByDescending {
+            }
+            // Prefer YouTube's default audio track so AI-dubbed renditions of
+            // multi-language videos cannot hijack the primary stream.
+            val defaultAudio = audioOnly.filter {
+                val at = it["audioTrack"] as? JsonObject
+                at == null || (at["audioIsDefault"] as? JsonPrimitive)?.booleanOrNull == true
+            }
+            val audios = (defaultAudio.ifEmpty { audioOnly }).sortedByDescending {
                 val m = (it["mimeType"] as? JsonPrimitive)?.contentOrNull ?: ""
                 (if (m.contains("mp4a")) 1_000_000 else 0) + ((it["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0)
             }.mapNotNull {
@@ -855,12 +869,122 @@ object InnerTube {
                 }
                 val topM = qualities.first().mime.substringAfter("codecs=", qualities.first().mime).take(22)
                 LocalBridgeServer.log("Video ${c.label} OK ($videoId, probe=$probeCode): ${qualities.size} qualities (${qualities.first().label} [$topM]..${qualities.last().label})")
-                val pb = VideoPlayback(videoId, title, author, chId, views, desc, c.ua, qualities, audios.take(2))
+                val trackChoices = parseAudioTrackChoices(root, adaptive, muxed, videoId)
+                val pb = VideoPlayback(videoId, title, author, chId, views, desc, c.ua, qualities, audios.take(2), trackChoices)
                 videoPbCache[videoId] = pb to (System.currentTimeMillis() + 10L * 60L * 1000L)
                 return pb
             }
         }
         return null
+    }
+
+    /**
+     * Multi-language audio track choices (original + AI dubs) parsed from the
+     * player response: captions.playerCaptionsTracklistRenderer.audioTracks
+     * linked to per-track formats via audioTrack.id. Returns an empty list for
+     * single-audio videos. If the current client only returned formats for the
+     * default track, one extra WEB player call fills the remaining renditions.
+     */
+    private suspend fun parseAudioTrackChoices(
+        root: JsonObject,
+        adaptive: List<JsonObject>,
+        muxed: List<JsonObject>,
+        videoId: String
+    ): List<VideoAudioTrack> {
+        val renderer = ((root["captions"] as? JsonObject)?.get("playerCaptionsTracklistRenderer") as? JsonObject)
+            ?: return emptyList()
+        val meta = (renderer["audioTracks"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+        if (meta.size <= 1) return emptyList()
+        val defIdx = (renderer["defaultAudioTrackIndex"] as? JsonPrimitive)?.intOrNull ?: 0
+        val capTracks = (renderer["captionTracks"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+        val langNames = (renderer["translationLanguages"] as? JsonArray)?.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val c = (o["languageCode"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val n = ((o["languageName"] as? JsonObject)?.get("simpleText") as? JsonPrimitive)?.contentOrNull
+                ?: return@mapNotNull null
+            c.lowercase() to n
+        }.toMap()
+        val defLang = ((root["videoDetails"] as? JsonObject)?.get("defaultAudioLanguage") as? JsonPrimitive)?.contentOrNull
+        val base = { s: String -> s.lowercase().substringBefore('-').substringBefore('_') }
+
+        fun rawId(entry: JsonObject): String? =
+            (entry["audioTrackId"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+        fun langOf(entry: JsonObject, idx: Int): String? {
+            rawId(entry)?.let { return it.substringBeforeLast('.') }
+            val ci = ((entry["captionTrackIndices"] as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.intOrNull
+            val cap = ci?.let { capTracks.getOrNull(it) } ?: return null
+            return (cap["languageCode"] as? JsonPrimitive)?.contentOrNull
+        }
+
+        fun collect(list: List<JsonObject>, into: MutableMap<String, Pair<Long, Pair<String, String>>>) {
+            for (f in list) {
+                val id = ((f["audioTrack"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull ?: continue
+                val u = (f["url"] as? JsonPrimitive)?.contentOrNull ?: continue
+                val m = (f["mimeType"] as? JsonPrimitive)?.contentOrNull ?: continue
+                val audioOnly = m.startsWith("audio/")
+                if (!audioOnly && !m.startsWith("video/")) continue
+                val br = (f["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0
+                val score = (if (audioOnly) 1_000_000L else 0L) + br
+                val prev = into[id]
+                if (prev == null || score > prev.first) into[id] = score to (u to m)
+            }
+        }
+        val urlById = mutableMapOf<String, Pair<Long, Pair<String, String>>>()
+        collect(adaptive, urlById)
+        collect(muxed, urlById)
+
+        val haveLangs = urlById.keys.map { base(it.substringBeforeLast('.')) }.toSet()
+        val needWeb = meta.filterIndexed { i, t ->
+            if (i == defIdx) return@filterIndexed false
+            val bl = langOf(t, i)?.let(base) ?: return@filterIndexed false
+            bl !in haveLangs
+        }.isNotEmpty()
+        if (needWeb) {
+            runCatching {
+                val body = buildJsonObject {
+                    put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true)
+                    put("context", buildJsonObject {
+                        put("client", buildJsonObject {
+                            put("clientName", "WEB"); put("clientVersion", "2.20241201.01.00")
+                            put("hl", "en"); put("gl", "US")
+                            if (visitorData.isNotBlank()) put("visitorData", visitorData)
+                        })
+                    })
+                }
+                val (wroot, _) = postJson(
+                    "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                    body, YTM_UA, "https://www.youtube.com", "1", "2.20241201.01.00"
+                )
+                val wsd = wroot?.get("streamingData") as? JsonObject ?: return@runCatching
+                collect((wsd["adaptiveFormats"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList(), urlById)
+                collect((wsd["formats"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList(), urlById)
+            }.onFailure { LocalBridgeServer.log("audio-tracks WEB fill failed ($videoId): ${it.message}") }
+        }
+
+        fun display(lang: String): String {
+            val l = lang.lowercase()
+            return langNames[l] ?: langNames[l.substringBefore('-')]
+                ?: lang.replaceFirstChar { c -> c.uppercase() }
+        }
+
+        val out = mutableListOf<VideoAudioTrack>()
+        meta.forEachIndexed { i, entry ->
+            val lang = langOf(entry, i) ?: return@forEachIndexed
+            val rid = rawId(entry)
+            val hit = (rid?.let { urlById[it] })
+                ?: urlById.entries.firstOrNull { base(it.key.substringBeforeLast('.')) == base(lang) }?.value
+                ?: return@forEachIndexed
+            val isDefault = i == defIdx || (defLang != null && base(lang) == base(defLang))
+            val isOriginal = defLang?.let { base(lang) == base(it) } ?: (i == defIdx)
+            val label = display(lang) + if (isOriginal) " (Original)" else ""
+            out.add(VideoAudioTrack(label, hit.second.first, hit.second.second, isDefault))
+        }
+        out.sortWith(
+            compareByDescending<VideoAudioTrack> { it.isDefault }
+                .thenByDescending { it.label.contains("(Original)") }
+        )
+        return out
     }
 
     suspend fun fetchComments(videoId: String): Pair<String, List<YtComment>> {
