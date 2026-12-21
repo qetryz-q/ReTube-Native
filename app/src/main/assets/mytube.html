@@ -2758,6 +2758,23 @@
     background: transparent !important;
   }
   body[data-pskin="yt2013"] #player-wrap .p-fs-btn svg { stroke: #B8B8B8 !important; }
+
+  /* === ПЛАВНЫЕ АНИМАЦИИ (базовый стиль; ретро-скины перекрывают своими) === */
+  @keyframes mtPageIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+  @keyframes mtCardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  #watch-page.open:not(.minimized),
+  #channel-page.open { animation: mtPageIn 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+  .card, .rel-card, .ch-search-card, .pl-card { animation: mtCardIn 0.3s ease; }
+  .settings-sheet.open .sheet-card,
+  .app-modal.open .app-modal-card { animation: mtCardIn 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+  #search-overlay.open { animation: mtPageIn 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.15.1/dist/shaka-player.compiled.js" defer></script>
 </head>
@@ -4911,9 +4928,13 @@
           currentQualities = [...offlineQ, ...onData.qualities];
           fallbackQualities = currentQualities;
           if (Array.isArray(onData.audioTracks) && onData.audioTracks.length) {
+            const prevAudioLabel = currentAudioTracks[currentAudioIdx]?.label;
             currentAudioTracks = onData.audioTracks;
             fallbackAudioTracks = onData.audioTracks;
-            currentAudioUrl = onData.audioTracks[0]?.url || onData.audioUrl || null;
+            const keepAudioIdx = prevAudioLabel
+              ? currentAudioTracks.findIndex(a => a.label === prevAudioLabel) : -1;
+            currentAudioIdx = keepAudioIdx !== -1 ? keepAudioIdx : 0;
+            currentAudioUrl = currentAudioTracks[currentAudioIdx]?.url || onData.audioUrl || null;
             fallbackAudioUrl = currentAudioUrl;
           } else if (onData.audioUrl && !currentAudioUrl) {
             currentAudioUrl = onData.audioUrl;

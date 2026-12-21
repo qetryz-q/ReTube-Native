@@ -106,13 +106,17 @@ jobs:
           fi
           NOTES="$(printf 'build:%s\ncommit:%s\n\n%s' "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA::7}" "${BODY_NOTES}")"
           if gh release view latest >/dev/null 2>&1; then
+            # Upload the new APK FIRST: the old asset stays downloadable until
+            # the new one is fully in place. Then publish the body, and only
+            # afterwards drop stale assets — the updater picks the newest APK
+            # by asset name, so it can never grab a leftover older build.
+            gh release upload latest "${APK_NAME}" --clobber
+            gh release edit latest --title "ReTube Native Build #${GITHUB_RUN_NUMBER}" --notes "${NOTES}"
             for OLD_ASSET in $(gh release view latest --json assets --jq '.assets[].name' 2>/dev/null || true); do
               if [ -n "${OLD_ASSET}" ] && [ "${OLD_ASSET}" != "${APK_NAME}" ]; then
                 gh release delete-asset latest "${OLD_ASSET}" --yes || true
               fi
             done
-            gh release upload latest "${APK_NAME}" --clobber
-            gh release edit latest --title "ReTube Native Build #${GITHUB_RUN_NUMBER}" --notes "${NOTES}"
           else
             gh release create latest "${APK_NAME}" --title "ReTube Native Build #${GITHUB_RUN_NUMBER}" --notes "${NOTES}"
           fi

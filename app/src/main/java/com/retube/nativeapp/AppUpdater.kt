@@ -74,19 +74,35 @@ object AppUpdater {
                     ?: Regex("""#(\d+)""").find(relName)?.groupValues?.get(1)?.toLongOrNull()
                     ?: 0L
                 val assets = (root["assets"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-                val apkAsset = assets
-                    .filter { ((it["name"] as? JsonPrimitive)?.contentOrNull ?: "").endsWith(".apk", ignoreCase = true) }
-                    .maxByOrNull { (it["updated_at"] as? JsonPrimitive)?.contentOrNull ?: "" }
+                val apkAssets = assets.filter {
+                    ((it["name"] as? JsonPrimitive)?.contentOrNull ?: "").endsWith(".apk", ignoreCase = true)
+                }
+                fun nameBuild(n: String): Long? = Regex("""b(\d+)\.apk""").find(n)?.groupValues?.get(1)?.toLongOrNull()
+                // Version ground truth = the APK ASSET (that is what actually
+                // gets installed); the body only labels the publish. Pick by
+                // parsed build number — stale assets must never win by timestamp.
+                val named = apkAssets.mapNotNull { a ->
+                    val n = (a["name"] as? JsonPrimitive)?.contentOrNull ?: ""
+                    nameBuild(n)?.let { it to a }
+                }
+                val apkAsset = named.maxByOrNull { it.first }?.second
+                    ?: apkAssets.maxByOrNull { (it["updated_at"] as? JsonPrimitive)?.contentOrNull ?: "" }
+                val assetBuild = nameBuild((apkAsset?.get("name") as? JsonPrimitive)?.contentOrNull ?: "")
+                // If the body build runs ahead of every APK asset, a publish is
+                // mid-flight and the new APK is not downloadable yet — do not
+                // offer an update (startDownload re-checks the APK's own build).
+                val publishInProgress = buildNum > 0 && assetBuild != null && buildNum > assetBuild
+                val remoteBuild = assetBuild ?: buildNum
                 val dlUrl = (apkAsset?.get("browser_download_url") as? JsonPrimitive)?.contentOrNull ?: ""
                 val apkSize = (apkAsset?.get("size") as? JsonPrimitive)?.longOrNull ?: 0L
                 val cleanNotes = rawBody.lines().filterNot { it.startsWith("build:") || it.startsWith("commit:") }.joinToString("\n").trim()
-                val available = buildNum > curCode && dlUrl.isNotBlank()
+                val available = !publishInProgress && remoteBuild > curCode && dlUrl.isNotBlank()
                 buildJsonObject {
                     put("update_available", available)
                     put("current_version", curLabel)
-                    put("latest_version", if (buildNum > 0) "Build #$buildNum" else relName)
+                    put("latest_version", if (remoteBuild > 0) "Build #$remoteBuild" else relName)
                     put("current_build", curCode)
-                    put("remote_build", buildNum)
+                    put("remote_build", remoteBuild)
                     put("release_name", relName)
                     put("notes", cleanNotes.ifBlank { "New ReTube Native build from GitHub Actions." })
                     put("download_url", dlUrl)

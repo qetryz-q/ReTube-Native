@@ -5252,7 +5252,10 @@ body.theme-myou { --rt-r: 16px; --rt-r-sm: 10px; --rt-r-pill: 999px; }
 
   /* Global Full Player & Button Alignment Safeguards (all themes, zero overflow/clipping) */
   #fullPlayerOverlay .retro-window { max-height: 92dvh !important; display: flex !important; flex-direction: column !important; box-sizing: border-box !important; }
-  #fullPlayerOverlay .win-body { overflow-y: auto !important; -webkit-overflow-scrolling: touch; flex: 1 1 auto !important; min-height: 0 !important; }
+  #fullPlayerOverlay .win-body { overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch; flex: 1 1 auto !important; min-height: 0 !important; }
+  /* Keep every child (chips rows first) inside the sheet width: a wider child
+     used to widen win-body's scroll area and shift the whole player sideways. */
+  #fullPlayerOverlay .sub-actions-row > div { min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important; }
   #fullPlayerOverlay #mainPlayBtn { white-space: nowrap !important; flex-shrink: 0 !important; }
   .btn-classic, .btn-green { display: inline-flex; align-items: center; justify-content: center; gap: 4px; vertical-align: middle; box-sizing: border-box; }
 
@@ -6197,7 +6200,7 @@ body.theme-myou #fullPlayerOverlay .win-body {
   display: flex !important;
   flex-direction: column !important;
   justify-content: space-between !important;
-  padding: 4px 22px 14px 22px !important;
+  padding: 4px 12px 14px 12px !important;
   background: transparent !important;
   overflow-y: auto !important;
   gap: 10px !important;
@@ -6334,8 +6337,9 @@ body.theme-myou #fullPlayerOverlay .main-transport {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  padding: 6px 4px !important;
-  gap: 8px !important;
+  padding: 6px 2px !important;
+  gap: 5px !important;
+  flex-wrap: nowrap !important;
 }
 body.theme-myou #fullPlayerOverlay .ml-side-btn,
 body.theme-myou #fullPlayerOverlay .ml-skip-btn {
@@ -6343,23 +6347,32 @@ body.theme-myou #fullPlayerOverlay .ml-skip-btn {
   border: none !important;
   box-shadow: none !important;
   color: rgba(255,255,255,0.88) !important;
-  width: 46px !important;
-  height: 46px !important;
+  width: 42px !important;
+  height: 42px !important;
   border-radius: 50% !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   padding: 0 !important;
 }
+body.theme-myou #fullPlayerOverlay .ml-seek-btn {
+  width: 36px !important;
+  height: 36px !important;
+  padding: 0 !important;
+  font-size: 11px !important;
+  border-radius: 50% !important;
+  flex-shrink: 0 !important;
+}
 body.theme-myou #fullPlayerOverlay .ml-side-btn.active-toggle {
   color: var(--myou-acc, #D0BCFF) !important;
   background: rgba(255,255,255,0.12) !important;
 }
 body.theme-myou #fullPlayerOverlay #mainPlayBtn {
-  width: 68px !important;
-  height: 68px !important;
+  width: 64px !important;
+  height: 64px !important;
   padding: 0 !important;
-  border-radius: 34px !important;
+  box-sizing: border-box !important;
+  border-radius: 32px !important;
   background: var(--myou-acc, #D0BCFF) !important;
   color: var(--myou-acc-ink, #381E72) !important;
   border: none !important;
@@ -6385,8 +6398,8 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row {
 }
 body.theme-myou #fullPlayerOverlay .sub-actions-row > div:first-child {
   display: flex !important;
-  flex-wrap: nowrap !important;
-  overflow-x: auto !important;
+  flex-wrap: wrap !important;
+  overflow-x: visible !important;
   gap: 8px !important;
   padding-bottom: 2px !important;
   scrollbar-width: none !important;
@@ -6406,6 +6419,24 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row .btn-classic {
 body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
   display: none !important;
 }
+
+  /* === ПЛАВНЫЕ АНИМАЦИИ: входы экранов, карточек и оверлеев === */
+  @keyframes rtFadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes rtViewIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes rtCardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  /* Модалка обновления: display:none→flex перезапускает анимацию при каждом показе */
+  #updateModalOverlay .retro-window { animation: rtViewIn 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+  #reactionModal .rt-react-box { animation: rtViewIn 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+  /* Появление карточек при каждом рендере контента */
+  #contentArea .media-card, #contentArea .quick-tile, #contentArea .rt-sq-card { animation: rtCardIn 0.3s ease; }
+  /* Уважение к системной настройке «убрать анимации» */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 
 </style>
 </head>
@@ -6545,12 +6576,12 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
 
       <div class="sub-actions-row">
         <div style="display:flex; gap:3px; flex-wrap:wrap;">
-          <button class="btn-classic" id="modalLikeBtn" onclick="toggleCurrentLike()">&#9825; Like</button>
+          <button class="btn-classic" id="modalLikeBtn" onclick="toggleCurrentLike()">Like</button>
           <button class="btn-classic" onclick="if(currentIndex>=0) addToPlaylistPrompt(currentIndex)">+PL</button>
-          <button class="btn-classic" id="saveOfflineBtn" onclick="saveCurrentOffline()">&#8595; Save</button>
-          <button class="btn-classic" id="noteReactionBtn" onclick="openReactionModal()">&#128172; Note</button>
-          <button class="btn-classic" onclick="startTrackRadio(true)">&#9737; Radio</button>
-          <button class="btn-classic" id="sleepBtn" onclick="cycleSleepTimer()">&#9790; Sleep</button>
+          <button class="btn-classic" id="saveOfflineBtn" onclick="saveCurrentOffline()">Save</button>
+          <button class="btn-classic" id="noteReactionBtn" onclick="openReactionModal()">Note</button>
+          <button class="btn-classic" onclick="startTrackRadio(true)">Radio</button>
+          <button class="btn-classic" id="sleepBtn" onclick="cycleSleepTimer()">Sleep</button>
           <button class="btn-classic" id="normBtn" onclick="toggleNormalizer()">Norm:OFF</button>
           <button class="btn-classic" id="speedBtn" onclick="cyclePlaybackSpeed()" title="Playback speed">1&times;</button>
         </div>
@@ -7412,7 +7443,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     if (currentIndex < 0 || !currentTracks[currentIndex]) return;
     const btn = document.getElementById('saveOfflineBtn'); btn.textContent = 'Saving...';
     const res = await (await fetch('/api/offline/save', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({track: currentTracks[currentIndex]}) })).json();
-    if (res.ok) { if (window._savedOfflineIds && currentTracks[currentIndex]?.videoId) window._savedOfflineIds.add(currentTracks[currentIndex].videoId); btn.textContent = '✓ Saved'; btn.style.color = ''; btn.classList.add('is-saved-offline'); btn.disabled = true; } else { btn.textContent = '↓ Save'; alert('Save error: ' + res.error); }
+    if (res.ok) { if (window._savedOfflineIds && currentTracks[currentIndex]?.videoId) window._savedOfflineIds.add(currentTracks[currentIndex].videoId); btn.textContent = 'Saved'; btn.style.color = ''; btn.classList.add('is-saved-offline'); btn.disabled = true; } else { btn.textContent = 'Save'; alert('Save error: ' + res.error); }
   }
 
   async function chooseDownloadFolder() {
@@ -7555,7 +7586,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     `;
 
     if (!tracks.length) {
-      document.getElementById('contentArea').innerHTML = folderBar + '<div style="padding:18px; text-align:center; color:var(--text-sub); border:1px dashed #888; background:var(--bg-box);">В этой папке пока нет сохраненных песен.<br>Нажми <b>↓ Save</b> в плеере во время воспроизведения любого трека!</div>';
+      document.getElementById('contentArea').innerHTML = folderBar + '<div style="padding:18px; text-align:center; color:var(--text-sub); border:1px dashed #888; background:var(--bg-box);">В этой папке пока нет сохраненных песен.<br>Нажми <b>Save</b> в плеере во время воспроизведения любого трека!</div>';
       return;
     }
 
@@ -8757,6 +8788,8 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     document.querySelectorAll('#navbar a').forEach(a => a.classList.remove('active'));
     document.getElementById('nav-' + tab)?.classList.add('active');
     document.getElementById('searchBox').style.display = (tab === 'search') ? 'block' : 'none';
+    const ca = document.getElementById('contentArea');
+    if (ca) { ca.style.animation = 'none'; void ca.offsetWidth; ca.style.animation = 'rtFadeIn 0.28s ease'; }
     if (tab === 'home') loadHome();
     if (tab === 'liked') loadLiked();
     if (tab === 'offline') loadOfflineSaved();
@@ -9113,7 +9146,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
       return;
     }
     if (currentTab !== 'playlists') return;
-    let html = `<div style="background:var(--bg-alt); border:1px solid var(--border-main); padding:8px; margin-bottom:10px;"><b>Create New Playlist:</b><div style="display:flex; gap:6px; margin-top:6px;"><input type="text" id="newPlTitle" class="retro-input" style="flex:1;" placeholder="New playlist name..."><button class="btn-green" onclick="createNewPlaylist()">+ Create</button></div></div><div class="shelf-header"><span>Your Playlists (${cachedPlaylists.length})</span></div><div class="h-scroll-row" style="flex-wrap:wrap;">`;
+    let html = `<div style="background:var(--bg-alt); border:1px solid var(--border-main); padding:8px; margin-bottom:10px;"><b>Create New Playlist:</b><div style="display:flex; gap:6px; margin-top:6px;"><input type="text" id="newPlTitle" class="retro-input" style="flex:1;" placeholder="New playlist name..."><button class="btn-green" onclick="createNewPlaylist()">+ Create</button></div></div><div class="shelf-header"><span>Your Playlists (${cachedPlaylists.length})</span></div><div class="h-scroll-row" style="flex-wrap:wrap; justify-content:center;">`;
     html += cachedPlaylists.map(pl => `<div class="media-card" style="width:140px; margin-bottom:6px;"><div><img class="card-art" style="width:126px; height:126px;" src="${bestThumb(pl.thumbnails) || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Crect width='120' height='120' fill='%23B8CCE4'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23003399' font-family='Arial' font-size='32' font-weight='bold'%3E%E2%99%AB%3C/text%3E%3C/svg%3E"}" alt=""><div class="card-title"><a onclick="openPlaylist('${pl.playlistId}', '${escapeHtml(pl.title)}')">${escapeHtml(pl.title)}</a></div><div class="card-sub">${pl.count || 'Playlist'}</div></div><button class="btn-classic" style="width:100%;" onclick="openPlaylist('${pl.playlistId}', '${escapeHtml(pl.title)}')">Open &amp; Edit</button></div>`).join('') + '</div>';
     area.innerHTML = html;
   }
@@ -9867,7 +9900,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     if (searchFilter === 'songs') renderTracks(results);
     else if (searchFilter === 'artists') area.innerHTML = results.filter(a => a && a.browseId).map(a => `<div class="track-row"><img class="track-thumb" src="${bestThumb(a.thumbnails)}"><div class="track-info"><div class="track-name"><a onclick="openArtist('${a.browseId}')">${escapeHtml(a.artist || a.title)}</a></div><div class="track-artist">Artist</div></div><button class="btn-classic" onclick="openArtist('${a.browseId}')">Open</button></div>`).join('') || 'No artists found.';
     else if (results.length && results.every(r => !r.playlistId && !r.browseId)) renderTracks(results);
-    else area.innerHTML = `<div class="h-scroll-row" style="flex-wrap:wrap;">` + results.map(item => {
+    else area.innerHTML = `<div class="h-scroll-row" style="flex-wrap:wrap; justify-content:center;">` + results.map(item => {
       const pid = item.playlistId || item.browseId, title = item.title || 'Collection';
       if (!pid) return '';
       return `<div class="media-card" style="width:136px; margin-bottom:6px;"><div><img class="card-art" style="width:122px; height:122px;" src="${bestThumb(item.thumbnails)}"><div class="card-title"><a onclick="openPlaylist('${pid}', '${escapeHtml(title)}')">${escapeHtml(title)}</a></div><div class="card-sub">${escapeHtml((item.artists||[]).map(x=>x.name).join(', ') || item.author || '')}</div></div><button class="btn-classic" style="width:100%;" onclick="openPlaylist('${pid}', '${escapeHtml(title)}')">Open</button></div>`;
@@ -9876,8 +9909,8 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
 
   function updateModalLikeBtn(vid) {
     const btn = document.getElementById('modalLikeBtn');
-    if (likedIds.has(vid)) { btn.innerHTML = '&#9829; Liked'; btn.style.color = '#CC0000'; }
-    else { btn.innerHTML = '&#9825; Like'; btn.style.color = '#000'; }
+    if (likedIds.has(vid)) { btn.innerHTML = 'Liked'; btn.style.color = '#CC0000'; }
+    else { btn.innerHTML = 'Like'; btn.style.color = '#000'; }
   }
   async function toggleCurrentLike() { if (currentIndex >= 0) await toggleLike(currentIndex); }
   async function toggleLike(idx) {
@@ -10067,7 +10100,7 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     fetch('/api/history/add', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({track}) }).catch(()=>{});
     syncLiveBeacon({ now_playing: { videoId: track.videoId, title: track.title, artists: (track.artists || []).slice(0, 2) }, theme: themeIdx });
 
-    document.getElementById('saveOfflineBtn').textContent = '↓ Save';
+    document.getElementById('saveOfflineBtn').textContent = 'Save';
     document.getElementById('saveOfflineBtn').style.color = '#000';
     document.querySelectorAll('.track-row, .quick-tile, .media-card').forEach(r => r.classList.remove('playing'));
     const row = document.getElementById('row-' + idx);
@@ -10548,12 +10581,12 @@ body.theme-myou #fullPlayerOverlay .sub-actions-row > div:last-child {
     const tr = currentTracks[currentIndex];
     const vid = tr && tr.videoId;
     if (vid && window._savedOfflineIds.has(vid)) {
-      btn.textContent = '✓ Saved';
+      btn.textContent = 'Saved';
       btn.style.color = '';
       btn.classList.add('is-saved-offline');
       btn.disabled = true;
     } else if (btn.textContent !== 'Saving...') {
-      btn.textContent = '↓ Save';
+      btn.textContent = 'Save';
       btn.style.color = '';
       btn.classList.remove('is-saved-offline');
       btn.disabled = false;
